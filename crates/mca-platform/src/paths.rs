@@ -1,4 +1,4 @@
-//! Lokasi folder aplikasi per OS.
+//! Per-OS application folder locations.
 
 use std::path::PathBuf;
 
@@ -14,17 +14,17 @@ pub fn home() -> PathBuf {
         .unwrap_or_else(|| PathBuf::from("."))
 }
 
-/// Folder data Claude untuk profil "folder sendiri" (Launcher) di Windows.
+/// Claude data folder for "own folder" (Launcher) profiles on Windows.
 pub const WINDOWS_INSTANCES_DIR: &str = ".multi-account-claude";
 
-/// Folder app. Env `MCA_HOME` menimpa semuanya (pengembangan/tes).
+/// App folders. The `MCA_HOME` env var overrides all of them (development/tests).
 ///
-/// - Windows: `%LOCALAPPDATA%\MultiAccountClaude`; folder data Claude per profil di
-///   `%USERPROFILE%\.multi-account-claude\instances`. **Tidak di AppData:** Claude MSIX
-///   memvirtualisasi file baru yang ditulisnya di AppData ke folder privat paket
-///   (kecuali `%LOCALAPPDATA%\Claude-Data` dkk.), sehingga login di folder itu tidak
-///   terlihat oleh aplikasi ini. Lihat ADR-0005.
-/// - macOS: `~/Library/Application Support/MultiAccountClaude` (instance di `instances/`).
+/// - Windows: `%LOCALAPPDATA%\MultiAccountClaude`; per-profile Claude data folders in
+///   `%USERPROFILE%\.multi-account-claude\instances`. **Not in AppData:** MSIX Claude
+///   virtualizes new files it writes under AppData into the package's private folder
+///   (except `%LOCALAPPDATA%\Claude-Data` and the like), so a login in that folder would
+///   not be visible to this app. See ADR-0005.
+/// - macOS: `~/Library/Application Support/MultiAccountClaude` (instances in `instances/`).
 pub fn app_paths() -> AppPaths {
     if let Some(root) = std::env::var_os("MCA_HOME") {
         return AppPaths::single(PathBuf::from(root));

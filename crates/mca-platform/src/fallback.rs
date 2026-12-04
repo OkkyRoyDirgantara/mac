@@ -1,5 +1,5 @@
-//! Platform lain (Linux, dsb.): Claude Desktop tidak tersedia resmi. Host melaporkan
-//! "tidak didukung" agar CLI tetap bisa dikompilasi dan dites di CI.
+//! Other platforms (Linux, etc.): Claude Desktop is not officially available. The host
+//! reports "unsupported" so the CLI can still be compiled and tested in CI.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;

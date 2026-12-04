@@ -1,11 +1,11 @@
-//! Lock switch eksklusif (`state/switch.lock`), dipakai bersama app & CLI.
+//! Exclusive switch lock (`state/switch.lock`), shared by the app & CLI.
 
 use std::fs::{File, OpenOptions, TryLockError};
 use std::path::Path;
 
 use crate::error::EngineError;
 
-/// Dilepas otomatis saat di-drop (atau saat proses mati).
+/// Released automatically when dropped (or when the process dies).
 #[derive(Debug)]
 pub struct SwitchLock {
     file: File,

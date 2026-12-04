@@ -1,5 +1,5 @@
-# cargo-deny (lihat docs/07-pengujian.md §7). Daftar lisensi diturunkan dari
-# `cargo metadata` seluruh dependency graph (Windows + macOS).
+# cargo-deny (see docs/07-testing.md §7). The license list is derived from
+# `cargo metadata` for the whole dependency graph (Windows + macOS).
 
 [graph]
 targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwin"]
@@ -8,12 +8,12 @@ targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-apple-darwi
 version = 2
 yanked = "warn"
 ignore = [
-  # chrono tidak dirawat lagi (semua versi). Dipakai langsung dan lewat gpui-pre, jadi
-  # belum bisa diganti; pindah ke jiff setelah gpui-kit tidak memakainya lagi.
-  { id = "RUSTSEC-2026-0543", reason = "chrono dipakai gpui-pre; belum ada pengganti" },
-  # Bug backend AVX-512 curve25519-dalek 4.0-4.1.3 (lewat age/x25519) hanya aktif bila
-  # dikompilasi dengan nightly. Proyek ini memakai stable (rust-toolchain.toml).
-  { id = "RUSTSEC-2026-0620", reason = "hanya berdampak pada build nightly; proyek memakai stable" },
+  # chrono is no longer maintained (all versions). It is used directly and through gpui-pre, so
+  # it cannot be replaced yet; move to jiff once gpui-kit no longer uses it.
+  { id = "RUSTSEC-2026-0543", reason = "chrono is used by gpui-pre; no replacement yet" },
+  # The curve25519-dalek 4.0-4.1.3 AVX-512 backend bug (via age/x25519) is only active when
+  # compiled with nightly. This project uses stable (rust-toolchain.toml).
+  { id = "RUSTSEC-2026-0620", reason = "only affects nightly builds; the project uses stable" },
 ]
 
 [licenses]
@@ -40,7 +40,7 @@ allow = [
 [bans]
 multiple-versions = "allow"
 wildcards = "deny"
-# Crate workspace (`publish = false`) memakai path dependency tanpa versi.
+# Workspace crates (`publish = false`) use path dependencies without a version.
 allow-wildcard-paths = true
 
 [sources]

@@ -1,6 +1,6 @@
-//! Property test invarian (docs/07-pengujian.md §3.2): urutan acak operasi tidak pernah
-//! menghasilkan dua profil dengan `account_uuid` sama, tidak pernah menulis capture ke
-//! profil dengan UUID berbeda, dan login live selalu konsisten (tidak campur).
+//! Invariant property test (docs/07-testing.md §3.2): a random sequence of operations never
+//! produces two profiles with the same `account_uuid`, never writes a capture into a profile
+//! with a different UUID, and the live login is always consistent (not mixed).
 
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -54,7 +54,7 @@ const POINTS: &[&str] = &[
 ];
 
 fn check(fx: &Fixture) -> Result<(), TestCaseError> {
-    // ProfileStore::load memeriksa UUID unik.
+    // ProfileStore::load checks that UUIDs are unique.
     let store = ProfileStore::load(&fx.paths).map_err(|e| TestCaseError::fail(e.to_string()))?;
     for p in store.list() {
         let v = fx.paths.vault(p.id);
@@ -63,14 +63,14 @@ fn check(fx: &Fixture) -> Result<(), TestCaseError> {
             prop_assert_eq!(
                 &meta.account_uuid,
                 &p.account_uuid,
-                "vault {} milik akun lain",
+                "vault {} belongs to another account",
                 p.name
             );
         }
         prop_assert!(!v.with_file_name("vault.tmp").exists());
     }
     if fx.live_uuid().is_some() {
-        prop_assert!(fx.live_consistent_for().is_some(), "login live campur");
+        prop_assert!(fx.live_consistent_for().is_some(), "live login is mixed");
     }
     Ok(())
 }

@@ -1,5 +1,5 @@
-//! Ekspor & impor profil (`.mcaprofile` = tar terenkripsi `age` passphrase/scrypt).
-//! Lihat `docs/03-arsitektur.md` §13.
+//! Profile export & import (`.mcaprofile` = tar encrypted with `age` passphrase/scrypt).
+//! See `docs/03-architecture.md` §13.
 
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -38,7 +38,7 @@ pub struct ExportBundle {
     pub meta: ExportMeta,
     pub profile: Profile,
     pub mcp: Option<Vec<u8>>,
-    /// (path relatif di dalam vault, isi)
+    /// (relative path inside the vault, contents)
     pub vault_files: Vec<(PathBuf, Vec<u8>)>,
 }
 
@@ -64,7 +64,7 @@ pub fn check_passphrase(p: &str) -> Result<(), EngineError> {
     Ok(())
 }
 
-/// Ekspor profil ke `out` (ditulis atomik).
+/// Export a profile to `out` (written atomically).
 pub fn export_profile(
     paths: &AppPaths,
     profile: &Profile,
@@ -119,7 +119,7 @@ pub fn export_profile(
     fsutil::write_atomic(out, &cipher).map_err(err)
 }
 
-/// Path di dalam arsip harus relatif dan tanpa `..`.
+/// Paths inside the archive must be relative and without `..`.
 fn safe_rel(p: &Path) -> Option<PathBuf> {
     let mut out = PathBuf::new();
     for c in p.components() {
@@ -132,7 +132,7 @@ fn safe_rel(p: &Path) -> Option<PathBuf> {
     (!out.as_os_str().is_empty()).then_some(out)
 }
 
-/// Dekripsi + baca arsip ekspor.
+/// Decrypt + read an export archive.
 pub fn read_bundle(path: &Path, passphrase: &str) -> Result<ExportBundle, EngineError> {
     let data = std::fs::read(path)?;
     let dec = age::Decryptor::new_buffered(&data[..])
@@ -171,7 +171,7 @@ pub fn read_bundle(path: &Path, passphrase: &str) -> Result<ExportBundle, Engine
                 let inner = rel.strip_prefix("vault").map_err(err)?.to_path_buf();
                 vault_files.push((inner, buf));
             }
-            _ => tracing::warn!("entri arsip tidak dikenal diabaikan: {name}"),
+            _ => tracing::warn!("unknown archive entry ignored: {name}"),
         }
     }
     Ok(ExportBundle {
@@ -184,9 +184,9 @@ pub fn read_bundle(path: &Path, passphrase: &str) -> Result<ExportBundle, Engine
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConflictPolicy {
-    /// Ganti profil yang sudah memiliki akun yang sama.
+    /// Replace the profile that already holds the same account.
     Replace,
-    /// Lewati impor bila akun sudah dimiliki profil lain.
+    /// Skip the import if the account already belongs to another profile.
     Skip,
 }
 
@@ -199,7 +199,7 @@ pub struct ImportReport {
     pub notes: Vec<String>,
 }
 
-/// Impor bundle. Tidak pernah menyentuh data live Claude.
+/// Import a bundle. Never touches Claude's live data.
 pub fn import_bundle(
     store: &mut ProfileStore,
     bundle: ExportBundle,
@@ -257,7 +257,7 @@ pub fn import_bundle(
         }
     }
 
-    // Normalisasi untuk mesin ini.
+    // Normalize for this machine.
     if let ProfileMode::Parallel { .. } = p.mode {
         p.mode = ProfileMode::Swap;
         notes.push(

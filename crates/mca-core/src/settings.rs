@@ -1,4 +1,4 @@
-//! `settings.toml` (lihat `docs/03-arsitektur.md` §5).
+//! `settings.toml` (see `docs/03-architecture.md` §5).
 
 use std::path::{Path, PathBuf};
 
@@ -9,10 +9,10 @@ use crate::fsutil;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AuthTier {
-    /// Hanya key auth di `config.json` + Cookies.
+    /// Only the auth keys in `config.json` + Cookies.
     #[default]
     Minimal,
-    /// Ditambah Local Storage/IndexedDB/… (menunggu spike S4).
+    /// Plus Local Storage/IndexedDB/… (pending spike S4).
     Full,
 }
 
@@ -28,9 +28,9 @@ pub enum RelaunchPolicy {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HotkeySettings {
-    /// Membuka quick switcher. Format: "ctrl-alt-c" / "cmd-alt-c".
+    /// Opens the quick switcher. Format: "ctrl-alt-c" / "cmd-alt-c".
     pub quick_switcher: String,
-    /// `Ctrl+Alt+1..9` langsung ke profil urutan ke-n.
+    /// `Ctrl+Alt+1..9` jumps straight to the n-th profile.
     pub profile_slots: bool,
 }
 
@@ -47,24 +47,24 @@ impl Default for HotkeySettings {
     }
 }
 
-/// Cara akun baru disimpan (ADR-0005).
+/// How new accounts are stored (ADR-0005).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum AccountMode {
-    /// Folder data Claude sendiri per akun, dibuka dengan `--user-data-dir`. File login
-    /// tidak pernah ditukar.
+    /// Each account gets its own Claude data folder, opened with `--user-data-dir`. Login
+    /// files are never swapped.
     #[default]
     Launcher,
-    /// Login ditukar di folder data Claude utama.
+    /// Logins are swapped in Claude's main data folder.
     Swap,
 }
 
-/// Mode Launcher (internal: profil `Parallel`).
+/// Launcher mode (internally: `Parallel` profiles).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ParallelSettings {
     pub relaunch_after_update: RelaunchPolicy,
-    /// Satu Claude sekaligus: membuka profil menutup Claude milik profil lain.
+    /// One Claude at a time: opening a profile closes the Claude belonging to other profiles.
     pub one_at_a_time: bool,
 }
 
@@ -80,9 +80,9 @@ impl Default for ParallelSettings {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct CliSettings {
-    /// Item dari `~/.claude` yang dibagi ke config dir setiap profil.
+    /// Items from `~/.claude` shared into every profile's config dir.
     pub shared_items: Vec<String>,
-    /// Induk folder config per profil. Kosong = `~/.claude-profiles`.
+    /// Parent of the per-profile config folders. Empty = `~/.claude-profiles`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub profiles_root: Option<PathBuf>,
 }
@@ -106,11 +106,11 @@ impl Default for CliSettings {
 #[serde(default)]
 pub struct Settings {
     pub schema: u32,
-    /// Kosong = deteksi otomatis.
+    /// Empty = auto-detect.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_dir_override: Option<PathBuf>,
     pub auth_tier: AuthTier,
-    /// Mode untuk akun yang ditambahkan lewat "+ Tambah akun" / `mca add`.
+    /// Mode for accounts added via "+ Tambah akun" / `mca add`.
     pub new_account_mode: AccountMode,
     pub backup_keep: usize,
     pub quit_timeout_secs: u64,
@@ -119,9 +119,9 @@ pub struct Settings {
     pub cli_follows_active_profile: bool,
     pub autostart: bool,
     pub language: String,
-    /// Izinkan switch di versi Claude di luar rentang teruji manifest (berisiko).
+    /// Allow switching on Claude versions outside the manifest's tested range (risky).
     pub allow_untested_version: bool,
-    /// Tampilkan ikon di Dock (macOS). Default: hanya tray.
+    /// Show the icon in the Dock (macOS). Default: tray only.
     pub show_in_dock: bool,
     pub hotkeys: HotkeySettings,
     pub parallel: ParallelSettings,
@@ -152,7 +152,7 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// Muat dari file; file tidak ada → default.
+    /// Load from file; missing file → defaults.
     pub fn load(path: &Path) -> Result<Self, String> {
         match std::fs::read_to_string(path) {
             Ok(s) => toml::from_str(&s).map_err(|e| format!("{}: {e}", path.display())),

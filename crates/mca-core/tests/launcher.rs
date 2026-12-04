@@ -1,5 +1,5 @@
-//! Tes mode Launcher (ADR-0005) dengan FakeHost: setiap akun di folder sendiri, file
-//! login tidak pernah ditukar.
+//! Launcher mode (ADR-0005) tests with FakeHost: every account in its own folder, login
+//! files are never swapped.
 
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -13,14 +13,14 @@ fn token(n: u8) -> String {
     format!("v10-{}", uuid(n).as_str())
 }
 
-/// Akun utama A tersimpan (Swap, folder default), Claude utama berjalan.
+/// Main account A is saved (Swap, default folder), the main Claude is running.
 fn with_main() -> (Fixture, ProfileId) {
     let fx = Fixture::new();
     let mut store = fx.store();
     fx.write_login(&uuid(0xA), &token(0xA));
     let main = fx.engine().adopt_live(&mut store, "Utama", None).unwrap();
-    // Claude asli me-refresh token saat ditutup; matikan supaya terlihat bahwa aplikasi
-    // sendiri tidak menulis apa pun ke folder utama.
+    // The real Claude refreshes the token when closed; turn that off so it is clear that the
+    // app itself writes nothing to the main folder.
     fx.host.set(|s| {
         s.default_running = true;
         s.rotate_on_quit = false;
@@ -28,7 +28,7 @@ fn with_main() -> (Fixture, ProfileId) {
     (fx, main)
 }
 
-/// Tambah akun Launcher yang login sebagai `n`. Mengembalikan id profilnya.
+/// Add a Launcher account that logs in as `n`. Returns its profile id.
 fn add_launcher(fx: &Fixture, n: u8) -> ProfileId {
     let mut store = fx.store();
     fx.host.set(|s| s.next_login = Some(uuid(n)));
@@ -63,13 +63,13 @@ fn add_creates_own_folder_and_never_touches_main_login() {
     assert_eq!(p.status, ProfileStatus::Ready);
     assert_eq!(p.account_uuid, Some(uuid(0xC)));
     assert!(dir.starts_with(&fx.paths.instances_root));
-    // Kunci os_crypt di-seed; file identitas perangkat tidak pernah disalin.
+    // The os_crypt key is seeded; the device identity file is never copied.
     assert!(dir.join("Local State").is_file());
     assert!(!dir.join("ant-did").exists());
-    // Login utama tidak berubah sedikit pun.
+    // The main login does not change in the slightest.
     assert_eq!(fx.live_uuid(), Some(uuid(0xA)));
     assert_eq!(fx.live_token(), Some(token(0xA)));
-    // Satu Claude sekaligus (default): Claude utama ditutup, instance baru berjalan.
+    // One Claude at a time (default): the main Claude is closed, the new instance runs.
     let (default_running, running, launches) = fx.host.set(|s| {
         (
             s.default_running,
@@ -106,7 +106,7 @@ fn open_profile_closes_other_claudes_when_one_at_a_time() {
         vec![dir_b.clone()]
     );
 
-    // Membuka lagi profil yang sudah berjalan: tidak ada yang ditutup, hanya dibawa ke depan.
+    // Reopening a profile that is already running: nothing is closed, only brought to front.
     let out = fx
         .engine()
         .open_profile(&mut store, b, &NullObserver)
@@ -115,7 +115,8 @@ fn open_profile_closes_other_claudes_when_one_at_a_time() {
     assert!(out.already_running);
     assert_eq!(fx.host.set(|s| s.parallel_running.len()), 1);
 
-    // Kembali ke akun utama: instance Launcher ditutup, lalu Claude utama dibuka tanpa swap.
+    // Back to the main account: the Launcher instance is closed, then the main Claude opens
+    // without a swap.
     let closed = fx
         .engine()
         .close_launchers_for_swap(&store, &NullObserver)
@@ -142,7 +143,7 @@ fn open_profile_keeps_others_when_parallel_allowed() {
     let b = add_launcher(&fx, 0xB);
     assert!(
         fx.host.set(|s| s.default_running),
-        "Claude utama tetap berjalan"
+        "the main Claude keeps running"
     );
     let mut store = fx.store();
     fx.engine()
@@ -172,7 +173,7 @@ fn close_others_ignores_foreign_instances() {
         .engine()
         .close_others(&store, Keep::Dir(&dir_b), &NullObserver)
         .unwrap();
-    assert_eq!(closed, 1, "hanya Claude utama");
+    assert_eq!(closed, 1, "only the main Claude");
     let running = fx.host.set(|s| s.parallel_running.clone());
     assert!(running.contains(&foreign));
     assert!(running.contains(&dir_b));
@@ -214,7 +215,7 @@ fn sync_tracks_login_and_logout_in_launcher_folder() {
     assert!(!fx.engine().sync_launcher_identities(&mut store).unwrap());
     assert_eq!(store.require(id).unwrap().status, ProfileStatus::NeedsLogin);
 
-    // Pengguna login di jendela Claude profil ini.
+    // The user logs in through this profile's Claude window.
     fx.host.set(|s| s.next_login = Some(uuid(0xD)));
     fx.engine().launch_parallel(&mut store, id).unwrap();
     assert!(fx.engine().sync_launcher_identities(&mut store).unwrap());
@@ -222,7 +223,7 @@ fn sync_tracks_login_and_logout_in_launcher_folder() {
     assert_eq!(p.status, ProfileStatus::Ready);
     assert_eq!(p.account_uuid, Some(uuid(0xD)));
 
-    // Logout di jendela itu: status perlu login, akun yang tercatat tetap.
+    // Logout in that window: status becomes needs login, the recorded account stays.
     let dir = p.parallel_dir().unwrap().clone();
     std::fs::write(dir.join("config.json"), "{}").unwrap();
     std::fs::remove_file(dir.join("config.json.journal")).unwrap();

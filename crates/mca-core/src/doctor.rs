@@ -1,4 +1,5 @@
-//! `mca doctor` (§17). Output aman dibagikan: tanpa secret, UUID dipotong, home diganti `~`.
+//! `mca doctor` (§17). Output is safe to share: no secrets, UUIDs truncated, home replaced
+//! with `~`.
 
 use std::fmt;
 use std::path::Path;
@@ -58,7 +59,7 @@ pub struct DoctorReport {
     pub warnings: Vec<String>,
 }
 
-/// Ganti prefix home dengan `~`.
+/// Replace the home prefix with `~`.
 pub fn redact_path(p: &Path, home: Option<&Path>) -> String {
     let s = p.display().to_string();
     if let Some(h) = home {

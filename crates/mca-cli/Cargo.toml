@@ -1,6 +1,6 @@
 [package]
 name = "mca-cli"
-description = "Multi Account Claude — CLI `mca` (headless)"
+description = "Multi Account Claude — `mca` CLI (headless)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

@@ -1,17 +1,17 @@
-//! Layout penyimpanan aplikasi (lihat `docs/03-arsitektur.md` §6).
+//! Application storage layout (see `docs/03-architecture.md` §6).
 
 use std::io;
 use std::path::{Path, PathBuf};
 
 use crate::model::ProfileId;
 
-/// Semua path milik aplikasi. Root ditentukan oleh `mca-platform`
+/// All paths owned by the application. The root is determined by `mca-platform`
 /// (`%LOCALAPPDATA%\MultiAccountClaude` / `~/Library/Application Support/MultiAccountClaude`)
-/// atau env `MCA_HOME` untuk pengembangan dan tes.
+/// or the `MCA_HOME` env var for development and tests.
 #[derive(Clone, Debug)]
 pub struct AppPaths {
     pub root: PathBuf,
-    /// Induk data dir mode Paralel (Windows: di bawah `%APPDATA%` demi Cowork).
+    /// Parent of the Parallel mode data dirs (Windows: under `%APPDATA%` for Cowork's sake).
     pub instances_root: PathBuf,
 }
 
@@ -23,7 +23,7 @@ impl AppPaths {
         }
     }
 
-    /// Satu root untuk semuanya (tes).
+    /// One root for everything (tests).
     pub fn single(root: impl Into<PathBuf>) -> Self {
         let root = root.into();
         let instances = root.join("instances");
@@ -91,7 +91,7 @@ impl AppPaths {
     }
 }
 
-/// Folder vault sementara/lama di samping `vault`.
+/// Temporary/old vault folders next to `vault`.
 pub fn vault_tmp(vault: &Path) -> PathBuf {
     vault.with_file_name("vault.tmp")
 }

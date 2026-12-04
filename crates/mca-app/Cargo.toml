@@ -1,6 +1,6 @@
 [package]
 name = "mca-app"
-description = "Multi Account Claude — aplikasi GUI (GPUI + tray + hotkey)"
+description = "Multi Account Claude — GUI app (GPUI + tray + hotkey)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -33,16 +33,16 @@ windows.workspace = true
 [build-dependencies]
 winresource = "0.1"
 
-# Installer Windows (NSIS, per-user tanpa admin): `cargo packager --release -p mca-app`.
-# Path relatif terhadap folder crate ini. Lihat docs/09-rilis.md.
+# Windows installer (NSIS, per-user, no admin): `cargo packager --release -p mca-app`.
+# Paths are relative to this crate's folder. See docs/09-release.md.
 [package.metadata.packager]
 product-name = "Multi Account Claude"
 identifier = "io.github.okkyroydirgantara.multi-account-claude"
-description = "Pindah akun Claude Desktop dengan cepat (aplikasi tidak resmi)"
+description = "Quickly switch Claude Desktop accounts (unofficial app)"
 publisher = "Okky Roy Dirgantara"
 authors = ["Okky Roy Dirgantara"]
 homepage = "https://github.com/OkkyRoyDirgantara/multi-account-claude"
-copyright = "Aplikasi tidak resmi, tidak berafiliasi dengan Anthropic."
+copyright = "Unofficial app, not affiliated with Anthropic."
 category = "Utility"
 formats = ["nsis"]
 out-dir = "../../dist"
@@ -60,6 +60,6 @@ sidebar-image = "../../packaging/windows/sidebar.bmp"
 header-image = "../../packaging/windows/header.bmp"
 languages = ["Indonesian", "English"]
 customLanguageFiles = { Indonesian = "../../packaging/windows/Indonesian.nsh" }
-# Kotak centang "Hapus data aplikasi" saat uninstall (tidak dicentang secara bawaan):
-# daftar akun, login tersimpan, log, dan folder Claude milik akun "folder sendiri".
+# "Delete app data" checkbox on uninstall (unchecked by default):
+# account list, saved logins, logs, and the Claude folders of "own folder" accounts.
 appdata-paths = ['$LOCALAPPDATA\MultiAccountClaude', '$PROFILE\.multi-account-claude']

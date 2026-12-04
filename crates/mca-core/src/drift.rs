@@ -1,5 +1,5 @@
-//! Drift detector (§17): cari UUID akun di file data dir yang tidak dikelola manifest.
-//! Temuan baru berarti Claude mungkin menambah lokasi login baru → manifest perlu diperbarui.
+//! Drift detector (§17): look for the account UUID in data dir files the manifest does not manage.
+//! A new finding means Claude may have added a new login location → the manifest needs updating.
 
 use std::path::Path;
 
@@ -8,7 +8,7 @@ use crate::model::AccountUuid;
 
 const MAX_SIZE: u64 = 1024 * 1024;
 
-/// Nama file (root data dir) yang memuat `uuid` tetapi tidak tercakup manifest.
+/// Names of files (in the data dir root) that contain `uuid` but are not covered by the manifest.
 pub fn scan(data_dir: &Path, layout: &Layout, uuid: &AccountUuid) -> Vec<String> {
     let patterns: Vec<glob::Pattern> = layout
         .drift_scan

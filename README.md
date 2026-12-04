@@ -1,108 +1,108 @@
 # Multi Account Claude
 
-Aplikasi desktop **tidak resmi** untuk berpindah akun **Claude Desktop** (dan akun Claude Code CLI) dengan cepat di Windows dan macOS, dibangun dengan **Rust + GPUI** (via `gpui-kit`).
+An **unofficial** desktop app for quickly switching **Claude Desktop** accounts (and Claude Code CLI accounts) on Windows and macOS, built with **Rust + GPUI** (via `gpui-kit`).
 
-> Proyek ini tidak berafiliasi dengan Anthropic. Aplikasi hanya mengelola file lokal milik akun pengguna sendiri, tidak mendekripsi token, tidak pernah melakukan *Sign out*, dan tidak melakukan panggilan jaringan.
+> This project is not affiliated with Anthropic. The app only manages local files belonging to the user's own account, does not decrypt tokens, never performs a *Sign out*, and makes no network calls.
 
 ## Status
 
-**Terimplementasi; belum diuji end-to-end dengan akun sungguhan.** Diagnostik dan guard sudah dijalankan terhadap Claude Desktop MSIX 18.35363.0 di mesin pengembang (hanya membaca nama key). Spike S1–S7 (lihat [08 — Roadmap](docs/08-roadmap-dan-spike.md)) masih perlu dijalankan dengan akun uji sebelum dipakai untuk akun penting.
+**Implemented; not yet tested end-to-end with real accounts.** Diagnostics and the guard have been run against Claude Desktop MSIX 18.35363.0 on the developer machine (reading key names only). Spikes S1–S7 (see [08 — Roadmap](docs/08-roadmap-and-spikes.md)) still need to be run with test accounts before the app is used for important accounts.
 
-**Mode default: Launcher** ([ADR-0005](docs/adr/0005-launcher-sebagai-mode-default.md)). Setiap akun punya folder data Claude sendiri, dan aplikasi ini yang membuka Claude Desktop dengan `--user-data-dir`. File login tidak pernah disalin atau ditukar, jadi update Claude tidak memutus pindah akun. Akun utama tetap di folder bawaan Claude. Mode Swap (tukar login di folder utama) tetap tersedia di Pengaturan.
+**Default mode: Launcher** ([ADR-0005](docs/adr/0005-launcher-as-default-mode.md)). Each account has its own Claude data folder, and this app opens Claude Desktop with `--user-data-dir`. Login files are never copied or swapped, so Claude updates do not break account switching. The main account stays in Claude's default folder. Swap mode (login swap in the main folder) remains available in "Pengaturan" (Settings).
 
-| Bagian | Isi | Verifikasi |
+| Part | Contents | Verification |
 |---|---|---|
-| `mca-core` | Manifest artefak login, guard versi, config efektif (`config.json` + `config.json.journal`), vault, snapshot/backup, mode Launcher (buka profil, tutup Claude lain, tambah akun ke folder baru, sinkron identitas), switch engine Swap dengan write-ahead journal + pemulihan, update watchdog, MCP per profil, Claude Code per profil (`CLAUDE_CONFIG_DIR` / swap global terenkripsi), ekspor/impor `.mcaprofile` (age), doctor, drift detector, protokol IPC | 34 unit test + 20 test engine + 7 test Launcher dengan host palsu (termasuk matriks crash-injection di setiap titik tulis) + property test invarian |
-| `mca-platform` | Windows: deteksi MSIX (`PackageManager`) & Squirrel, quit via Restart Manager, launch via AUMID / `--user-data-dir`, env `HKCU\Environment`, junction/symlink, keyring. macOS: `NSRunningApplication`, `open -a`, Keychain. Pencocokan proses berdasarkan path exe (bukan nama). Single instance + IPC (`interprocess`) | Unit test pencocokan proses; Windows dijalankan; macOS lolos `cargo check` silang |
-| `mca` (CLI) | `list`, `status`, `save`, `switch`, `add`, `rename`, `set`, `delete`, `exec`, `env`, `code`, `mcp`, `parallel`, `export`, `import`, `doctor`, `recover`, `backups`, `paths` | Smoke test di Windows |
-| `mca-app` (GUI) | Jendela utama satu kolom (daftar akun dengan monogram warna, editor di bawah baris: nama, email, warna, MCP + editor JSON, Claude Code, folder data, ekspor, hapus), layar akun pertama, alur tambah akun, progres di baris akun + keputusan "Claude belum tertutup", pemberitahuan pemulihan, pengaturan (termasuk impor), diagnostik, pemilih cepat, tray berwarna sesuai profil aktif, hotkey global, autostart, single instance | Dijalankan di Windows: render, quick switcher, single-instance, `Reload` via IPC dari CLI. RAM debug build: ±67 MB (tray saja) / ±105 MB working set dengan jendela; CPU idle ±0,07%. **Belum pernah dikompilasi untuk macOS** (shader Metal GPUI hanya bisa di-build di macOS; dicek oleh job `macos-latest` di CI) |
+| `mca-core` | Login artifact manifest, version guard, effective config (`config.json` + `config.json.journal`), vault, snapshot/backup, Launcher mode (open a profile, close other Claude instances, add an account to a new folder, identity sync), Swap switch engine with write-ahead journal + recovery, update watchdog, per-profile MCP, per-profile Claude Code (`CLAUDE_CONFIG_DIR` / encrypted global swap), `.mcaprofile` export/import (age), doctor, drift detector, IPC protocol | 34 unit tests + 20 engine tests + 7 Launcher tests with a fake host (including a crash-injection matrix at every write point) + invariant property tests |
+| `mca-platform` | Windows: MSIX (`PackageManager`) & Squirrel detection, quit via Restart Manager, launch via AUMID / `--user-data-dir`, `HKCU\Environment` env, junction/symlink, keyring. macOS: `NSRunningApplication`, `open -a`, Keychain. Process matching by exe path (not by name). Single instance + IPC (`interprocess`) | Process-matching unit tests; run on Windows; macOS passes a cross `cargo check` |
+| `mca` (CLI) | `list`, `status`, `save`, `switch`, `add`, `rename`, `set`, `delete`, `exec`, `env`, `code`, `mcp`, `parallel`, `export`, `import`, `doctor`, `recover`, `backups`, `paths` | Smoke tested on Windows |
+| `mca-app` (GUI) | Single-column main window (account list with colored monograms, editor below the row: name, email, color, MCP + JSON editor, Claude Code, data folder, export, delete), first-account screen, add-account flow, progress in the account row + the "Claude belum tertutup" (Claude has not closed yet) decision, recovery notice, settings (including import), diagnostics, quick switcher, tray colored by the active profile, global hotkeys, autostart, single instance | Run on Windows: rendering, quick switcher, single instance, `Reload` via IPC from the CLI. Debug build RAM: ±67 MB (tray only) / ±105 MB working set with the window open; idle CPU ±0.07%. **Never compiled for macOS yet** (GPUI's Metal shaders can only be built on macOS; checked by the `macos-latest` job in CI) |
 
-Installer Windows (NSIS, per-user) sudah ada: lihat [09 — Rilis](docs/09-rilis.md). Belum dikerjakan: penandatanganan kode/notarization, installer macOS, routing deep link `claude://` ke folder profil (login Google/SSO), i18n EN, self-update.
+A Windows installer (NSIS, per-user) is available: see [09 — Release](docs/09-release.md). Not done yet: code signing/notarization, macOS installer, routing `claude://` deep links to profile folders (Google/SSO login), EN i18n, self-update.
 
-## Instalasi (Windows)
+## Installation (Windows)
 
-Unduh `MultiAccountClaude_<versi>_x64-setup.exe` dari halaman **Releases**, lalu jalankan. Tidak butuh hak admin; aplikasi terpasang di `%LOCALAPPDATA%\Multi Account Claude` dan muncul di Start menu. Installer belum bertanda tangan, jadi Windows SmartScreen akan memperingatkan: klik **More info → Run anyway**. Checksum ada di `SHA256SUMS.txt`.
+Download `MultiAccountClaude_<version>_x64-setup.exe` from the **Releases** page and run it. No admin rights are needed; the app installs to `%LOCALAPPDATA%\Multi Account Claude` and appears in the Start menu. The installer is not signed yet, so Windows SmartScreen will show a warning: click **More info → Run anyway**. Checksums are in `SHA256SUMS.txt`.
 
 ## Build
 
-Toolchain dipin di [`rust-toolchain.toml`](rust-toolchain.toml) ke **Rust 1.100.0** (`gpui-pre-macros 0.3.15` tidak terkompilasi di 1.99). Rustup memasangnya otomatis.
+The toolchain is pinned in [`rust-toolchain.toml`](rust-toolchain.toml) to **Rust 1.100.0** (`gpui-pre-macros 0.3.15` does not compile on 1.99). Rustup installs it automatically.
 
 ```sh
-# Windows: butuh MSVC + Windows SDK. macOS: Xcode command line tools.
+# Windows: requires MSVC + Windows SDK. macOS: Xcode command line tools.
 cargo build --release              # mca-core, mca-platform, mca (CLI)
-cargo build --release -p mca-app   # GUI (GPUI; kompilasi pertama lama)
-cargo test --workspace             # semua tes
+cargo build --release -p mca-app   # GUI (GPUI; the first compile takes a long time)
+cargo test --workspace             # all tests
 ```
 
-Hasil: `target/release/mca(.exe)` dan `target/release/mca-app(.exe)`. Installer Windows: `./scripts/package-windows.ps1` (lihat [09 — Rilis](docs/09-rilis.md)).
+Output: `target/release/mca(.exe)` and `target/release/mca-app(.exe)`. Windows installer: `./scripts/package-windows.ps1` (see [09 — Release](docs/09-release.md)).
 
-## Pemakaian
+## Usage
 
-**GUI.** Jalankan `mca-app`.
+**GUI.** Run `mca-app`.
 
-1. Pertama kali: simpan akun yang sedang login di Claude sebagai **akun utama**. Akun ini tetap di folder bawaan Claude (yang dibuka dari Start menu / Dock) dan file-nya tidak diubah.
-2. **Tambah akun**: aplikasi membuat folder Claude baru dan membukanya. Login di jendela itu lewat **email + kode**; login Google/SSO kembali lewat `claude://` dan bisa masuk ke Claude utama. Login terdeteksi otomatis, lalu beri nama akunnya.
-3. Pindah akun: klik **Buka** di daftar, atau pilih akun di tray / pemilih cepat. Secara default Claude akun lain ditutup dulu; matikan "Tutup Claude akun lain saat membuka akun" di Pengaturan untuk menjalankan beberapa akun bersamaan.
-4. **Ubah** di baris akun membuka nama, email, dan warna; **Lanjutan** berisi MCP, Claude Code, folder data, dan ekspor.
+1. First run: save the account currently logged in to Claude as the **main account**. This account stays in Claude's default folder (the one opened from the Start menu / Dock), and its files are not modified.
+2. **"Tambah akun"** (Add account): the app creates a new Claude folder and opens it. Log in in that window with **email + code**; Google/SSO login comes back through `claude://` and may land in the main Claude. The login is detected automatically; then give the account a name.
+3. Switch accounts: click **"Buka"** (Open) in the list, or pick an account in the tray / quick switcher. By default, the Claude of other accounts is closed first; turn off "Tutup Claude akun lain saat membuka akun" (Close other accounts' Claude when opening an account) in "Pengaturan" (Settings) to run several accounts at the same time.
+4. **"Ubah"** (Edit) in an account row opens name, email, and color; **"Lanjutan"** (Advanced) contains MCP, Claude Code, data folder, and export.
 
-- Menutup jendela tidak menutup aplikasi. Aplikasi tetap di tray: klik ikon untuk membuka, klik kanan untuk memilih akun.
-- **Ctrl+Alt+C** (macOS: **⌘⌥C**) membuka pemilih cepat. Opsional: **Ctrl+Alt+1..9** langsung membuka akun ke-n.
-- `mca-app --hidden` mulai di tray (dipakai autostart). `mca-app --quick` membuka pemilih cepat. Bila aplikasi sudah berjalan, instance kedua meneruskan perintah lalu keluar.
+- Closing the window does not quit the app. The app stays in the tray: click the icon to open it, right-click to choose an account.
+- **Ctrl+Alt+C** (macOS: **⌘⌥C**) opens the quick switcher. Optional: **Ctrl+Alt+1..9** opens the n-th account directly.
+- `mca-app --hidden` starts in the tray (used by autostart). `mca-app --quick` opens the quick switcher. If the app is already running, a second instance forwards the command and exits.
 
 **CLI.**
 
 ```sh
-mca save "Kerja"                 # simpan akun yang sedang login (akun utama)
-mca add --name "Pribadi"         # folder Claude baru + login di jendela itu (--mode swap untuk tukar login)
+mca save "Kerja"                 # save the currently logged-in account (main account)
+mca add --name "Pribadi"         # new Claude folder + log in in that window (--mode swap for login swap)
 mca list
-mca switch Pribadi               # buka / pindah; lewat GUI bila berjalan (satu engine), atau langsung
-mca exec Kerja -- claude         # Claude Code dengan akun profil (setelah `mca code setup Kerja`)
-mca doctor                       # diagnostik, aman dibagikan
-mca recover                      # pulihkan switch yang terputus
+mca switch Pribadi               # open / switch; through the GUI if it is running (one engine), otherwise directly
+mca exec Kerja -- claude         # Claude Code with the profile's account (after `mca code setup Kerja`)
+mca doctor                       # diagnostics, safe to share
+mca recover                      # recover an interrupted switch
 ```
 
-Data aplikasi (profil, vault login, cadangan, log) berada di `%LOCALAPPDATA%\MultiAccountClaude` (Windows) atau `~/Library/Application Support/MultiAccountClaude` (macOS). Folder data Claude per profil berada di `%USERPROFILE%\.multi-account-claude\instances` (Windows; sengaja di luar AppData karena Claude MSIX memvirtualisasi tulisan ke AppData) atau `…/MultiAccountClaude/instances` (macOS). Setiap folder bisa mengunduh `claude-code/` sendiri (±800 MB). Lokasinya bisa dipindah dengan env `MCA_HOME` (berguna untuk uji coba). `mca paths` menampilkan lokasinya.
+App data (profiles, login vault, backups, logs) lives in `%LOCALAPPDATA%\MultiAccountClaude` (Windows) or `~/Library/Application Support/MultiAccountClaude` (macOS). Per-profile Claude data folders live in `%USERPROFILE%\.multi-account-claude\instances` (Windows; deliberately outside AppData because MSIX Claude virtualizes writes to AppData) or `…/MultiAccountClaude/instances` (macOS). Each folder may download its own `claude-code/` (±800 MB). The location can be changed with the `MCA_HOME` env variable (useful for testing). `mca paths` shows the locations.
 
-**Sebelum dipakai untuk akun penting:** cadangkan folder data Claude Desktop, uji dengan dua akun uji, dan jalankan `mca doctor` bila ada yang aneh. Tukar login (mode Swap) ditolak otomatis bila versi Claude di luar rentang yang tercatat di [`assets/auth_manifest.toml`](assets/auth_manifest.toml); mode Launcher tidak terkena guard ini.
+**Before using it for important accounts:** back up the Claude Desktop data folder, test with two test accounts, and run `mca doctor` if anything looks wrong. Login swap (Swap mode) is refused automatically when the Claude version is outside the range recorded in [`assets/auth_manifest.toml`](assets/auth_manifest.toml); Launcher mode is not subject to this guard.
 
-## Struktur
+## Structure
 
 ```
 crates/
-  mca-core      domain, vault, switch engine, journal (tanpa UI / API OS; dites dengan host palsu)
-  mca-platform  implementasi trait per OS (windows.rs / macos.rs), proses, IPC, keyring
-  mca-cli       binary `mca`
-  mca-app       binary GUI: GPUI + tray-icon + global-hotkey
-assets/auth_manifest.toml   artefak login per layout instalasi + rentang versi teruji
-docs/                       rancangan (PRD, riset, arsitektur, keamanan, pengujian, roadmap, ADR)
+  mca-core      domain, vault, switch engine, journal (no UI / OS APIs; tested with a fake host)
+  mca-platform  per-OS trait implementations (windows.rs / macos.rs), processes, IPC, keyring
+  mca-cli       `mca` binary
+  mca-app       GUI binary: GPUI + tray-icon + global-hotkey
+assets/auth_manifest.toml   login artifacts per install layout + tested version ranges
+docs/                       design docs (PRD, research, architecture, security, testing, roadmap, ADRs)
 ```
 
-## Peta dokumen
+## Document map
 
-| Dokumen | Isi |
+| Document | Contents |
 |---|---|
-| [01 — PRD](docs/01-prd.md) | Tujuan, non-goals, persona, user stories, requirement fungsional & non-fungsional |
-| [02 — Riset Claude Desktop](docs/02-riset-claude-desktop.md) | Di mana dan bagaimana Claude Desktop menyimpan login, per platform & jenis instalasi; status verifikasi setiap klaim |
-| [03 — Arsitektur](docs/03-arsitektur.md) | Workspace, trait, model data, storage, switch engine, mode paralel, MCP, Claude Code CLI, integrasi GPUI |
-| [04 — Tech stack](docs/04-tech-stack.md) | Daftar crate, versi pin, alasan, alternatif, toolchain, packaging |
-| [05 — UI/UX](docs/05-ui-ux.md) | Wireframe setiap layar, tray menu, hotkey, onboarding, teks pesan |
-| [06 — Keamanan](docs/06-keamanan.md) | Threat model, kontrol, kriptografi vault & ekspor, logging, catatan legal |
-| [07 — Pengujian](docs/07-pengujian.md) | Strategi tes, fixture, crash-injection, E2E manual, CI |
-| [08 — Roadmap & spike](docs/08-roadmap-dan-spike.md) | Spike berbasis risiko, fase, definisi selesai, daftar risiko |
-| [09 — Rilis](docs/09-rilis.md) | Installer Windows, langkah rilis di GitHub, tanda tangan kode |
-| [ADR-0001](docs/adr/0001-gpui-kit-sebagai-ui.md) | Memakai `gpui-kit` sebagai distribusi GPUI |
-| [ADR-0002](docs/adr/0002-mode-hybrid-swap-paralel.md) | Mode hybrid Swap + Paralel |
-| [ADR-0003](docs/adr/0003-integrasi-tray-hotkey-di-luar-gpui.md) | Tray & hotkey memakai crate tauri-apps di luar GPUI |
-| [ADR-0004](docs/adr/0004-claude-code-cli-via-config-dir-per-profil.md) | Akun Claude Code CLI lewat `CLAUDE_CONFIG_DIR` per profil |
-| [ADR-0005](docs/adr/0005-launcher-sebagai-mode-default.md) | Launcher (folder sendiri per akun) sebagai mode default; folder profil di luar AppData |
+| [01 — PRD](docs/01-prd.md) | Goals, non-goals, personas, user stories, functional & non-functional requirements |
+| [02 — Claude Desktop research](docs/02-claude-desktop-research.md) | Where and how Claude Desktop stores login, per platform & install type; verification status of each claim |
+| [03 — Architecture](docs/03-architecture.md) | Workspace, traits, data model, storage, switch engine, parallel mode, MCP, Claude Code CLI, GPUI integration |
+| [04 — Tech stack](docs/04-tech-stack.md) | Crate list, pinned versions, rationale, alternatives, toolchain, packaging |
+| [05 — UI/UX](docs/05-ui-ux.md) | Wireframes of each screen, tray menu, hotkeys, onboarding, message text |
+| [06 — Security](docs/06-security.md) | Threat model, controls, vault & export cryptography, logging, legal notes |
+| [07 — Testing](docs/07-testing.md) | Test strategy, fixtures, crash-injection, manual E2E, CI |
+| [08 — Roadmap & spikes](docs/08-roadmap-and-spikes.md) | Risk-based spikes, phases, definition of done, risk list |
+| [09 — Release](docs/09-release.md) | Windows installer, GitHub release steps, code signing |
+| [ADR-0001](docs/adr/0001-gpui-kit-as-ui.md) | Using `gpui-kit` as the GPUI distribution |
+| [ADR-0002](docs/adr/0002-hybrid-swap-and-parallel-modes.md) | Hybrid Swap + Parallel modes |
+| [ADR-0003](docs/adr/0003-tray-and-hotkeys-outside-gpui.md) | Tray & hotkeys using tauri-apps crates outside GPUI |
+| [ADR-0004](docs/adr/0004-claude-code-cli-via-per-profile-config-dir.md) | Claude Code CLI accounts via per-profile `CLAUDE_CONFIG_DIR` |
+| [ADR-0005](docs/adr/0005-launcher-as-default-mode.md) | Launcher (own folder per account) as the default mode; profile folders outside AppData |
 
-## Langkah berikutnya
+## Next steps
 
-1. Uji mode Launcher end-to-end di Claude 18 (spike S7): login lewat email + kode di folder baru, peluncuran kedua membawa jendela ke depan, update MSIX + watchdog, Cowork di folder di luar AppData.
-2. Jalankan spike S1–S6 untuk mode Swap dengan akun uji (dimulai dari S1 `config.json.journal` dan S2 cara menutup Claude), lalu perbarui `auth_manifest.toml` dan [02 — Riset](docs/02-riset-claude-desktop.md).
-3. Jalankan checklist E2E manual di [07 — Pengujian](docs/07-pengujian.md) di Windows dan macOS.
-4. Fase 4: penandatanganan kode + notarization, installer macOS (DMG).
+1. Test Launcher mode end-to-end on Claude 18 (spike S7): login via email + code in a new folder, a second launch bringing the window to the front, MSIX update + watchdog, Cowork in a folder outside AppData.
+2. Run spikes S1–S6 for Swap mode with test accounts (starting with S1 `config.json.journal` and S2 how to close Claude), then update `auth_manifest.toml` and [02 — Research](docs/02-claude-desktop-research.md).
+3. Run the manual E2E checklist in [07 — Testing](docs/07-testing.md) on Windows and macOS.
+4. Phase 4: code signing + notarization, macOS installer (DMG).
 
-## Lisensi
+## License
 
-MIT atau Apache-2.0, pilih salah satu ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).
+MIT or Apache-2.0, at your option ([LICENSE-MIT](LICENSE-MIT), [LICENSE-APACHE](LICENSE-APACHE)).

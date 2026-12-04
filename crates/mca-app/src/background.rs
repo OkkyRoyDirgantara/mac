@@ -1,8 +1,9 @@
-//! Thread latar: server IPC (single instance + perintah dari `mca`) dan watcher polling.
+//! Background threads: the IPC server (single instance + commands from `mca`) and the
+//! polling watcher.
 //!
-//! Watcher memakai polling (proses + file, tiap ~2,5 detik) alih-alih `notify`:
-//! status "aktif" bergantung pada proses Claude yang tidak menghasilkan event file,
-//! dan polling murah untuk satu folder kecil.
+//! The watcher polls (processes + files, every ~2.5 seconds) instead of using `notify`:
+//! the "active" status depends on Claude processes, which produce no file events, and
+//! polling one small folder is cheap.
 
 use std::time::Duration;
 
@@ -68,7 +69,7 @@ pub fn spawn_ipc(server: IpcServer, cell: SvcCell, tx: Sender<UiEvent>) {
             });
         });
     if let Err(e) = spawned {
-        tracing::error!("thread IPC: {e}");
+        tracing::error!("IPC thread: {e}");
     }
 }
 
@@ -80,15 +81,15 @@ pub fn spawn_watcher(cell: SvcCell, tx: Sender<UiEvent>) {
             let mut watchdog = UpdateWatchdog::default();
             loop {
                 let svc = cell.get();
-                // Selama operasi engine berjalan, status sementara tidak berguna (dan
-                // memperlambat engine): lewati.
+                // While an engine operation is running, the interim status is useless (and
+                // slows the engine down): skip it.
                 let idle = match svc.op.try_lock() {
                     Ok(_guard) => {
-                        // Login / logout yang dilakukan di jendela Claude profil Launcher.
+                        // Login / logout done in a Launcher profile's Claude window.
                         if let Ok(mut store) = svc.store()
                             && let Err(e) = svc.engine().sync_launcher_identities(&mut store)
                         {
-                            tracing::debug!("sinkron akun profil: {e}");
+                            tracing::debug!("profile account sync: {e}");
                         }
                         true
                     }
@@ -122,6 +123,6 @@ pub fn spawn_watcher(cell: SvcCell, tx: Sender<UiEvent>) {
             }
         });
     if let Err(e) = spawned {
-        tracing::error!("thread watcher: {e}");
+        tracing::error!("watcher thread: {e}");
     }
 }

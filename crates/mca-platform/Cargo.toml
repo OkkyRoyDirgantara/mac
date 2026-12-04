@@ -1,6 +1,6 @@
 [package]
 name = "mca-platform"
-description = "Multi Account Claude — implementasi trait host per OS (Windows/macOS)"
+description = "Multi Account Claude — per-OS host trait implementations (Windows/macOS)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

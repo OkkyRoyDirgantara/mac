@@ -1,4 +1,4 @@
-//! Kunci vault di keystore OS (Windows Credential Manager / macOS Keychain) via `keyring`.
+//! Vault key in the OS keystore (Windows Credential Manager / macOS Keychain) via `keyring`.
 
 use mca_core::HostError;
 use mca_core::host::SecretStore;

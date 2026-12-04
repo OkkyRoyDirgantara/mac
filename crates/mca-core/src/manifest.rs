@@ -1,4 +1,4 @@
-//! Auth manifest: lokasi artefak login sebagai data (lihat `docs/03-arsitektur.md` §7).
+//! Auth manifest: login artifact locations as data (see `docs/03-architecture.md` §7).
 
 use std::path::Path;
 
@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::GuardError;
 use crate::host::InstallKind;
 
-/// Manifest bawaan yang di-embed ke binary.
+/// Built-in manifest embedded into the binary.
 pub const EMBEDDED_MANIFEST: &str = include_str!("../../../assets/auth_manifest.toml");
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,7 +42,7 @@ pub struct Layout {
     pub id: String,
     pub platform: Platform,
     pub installs: Vec<InstallKind>,
-    /// Rentang versi Claude yang teruji, mis. ">=3.1623.0, <7.0.0".
+    /// Tested Claude version range, e.g. ">=3.1623.0, <7.0.0".
     pub claude_version: semver::VersionReq,
     pub minimal: MinimalLayout,
     #[serde(default)]
@@ -116,13 +116,13 @@ impl NeverCopy {
 pub struct DriftScan {
     #[serde(default)]
     pub globs: Vec<String>,
-    /// File yang sudah diketahui memuat UUID akun dan sengaja tidak dipindah.
+    /// Files already known to contain the account UUID and deliberately not moved.
     #[serde(default)]
     pub known: Vec<String>,
 }
 
 impl Layout {
-    /// Semua path (file) yang disentuh restore, untuk snapshot.
+    /// All (file) paths touched by restore, for snapshots.
     pub fn tracked_files(&self) -> Vec<String> {
         let m = &self.minimal;
         let mut v = vec![m.config_file.clone(), m.config_journal.clone()];
@@ -142,7 +142,7 @@ impl Layout {
 
 impl AuthManifest {
     pub fn embedded() -> Self {
-        Self::parse(EMBEDDED_MANIFEST).expect("manifest bawaan harus valid")
+        Self::parse(EMBEDDED_MANIFEST).expect("built-in manifest must be valid")
     }
 
     pub fn parse(text: &str) -> Result<Self, GuardError> {
@@ -152,7 +152,7 @@ impl AuthManifest {
         Ok(m)
     }
 
-    /// Muat override di folder app bila ada, kalau tidak pakai bawaan.
+    /// Load the override in the app folder if present, otherwise use the built-in one.
     pub fn load(override_path: &Path) -> Result<Self, GuardError> {
         match std::fs::read_to_string(override_path) {
             Ok(text) => Self::parse(&text),
@@ -207,7 +207,7 @@ impl AuthManifest {
     }
 }
 
-/// Path di manifest harus relatif, tanpa `..`, tanpa drive/backslash.
+/// Manifest paths must be relative, without `..`, without drive/backslash.
 pub fn validate_rel_path(p: &str) -> Result<(), String> {
     if p.is_empty() {
         return Err("path kosong".into());
@@ -221,7 +221,7 @@ pub fn validate_rel_path(p: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// Ubah versi Claude/MSIX ("6.28899.6", "3.1623.0.0") menjadi semver (3 komponen).
+/// Convert a Claude/MSIX version ("6.28899.6", "3.1623.0.0") into semver (3 components).
 pub fn parse_claude_version(s: &str) -> Option<semver::Version> {
     let mut parts = s.trim().trim_start_matches('v').split('.');
     let mut nums = [0u64; 3];

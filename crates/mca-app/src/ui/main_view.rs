@@ -1,30 +1,28 @@
-//! Jendela utama: satu daftar akun. "Buka" membuka Claude dengan akun itu, "Ubah"
-//! membuka nama, warna, dan pengaturan akun tepat di bawah barisnya.
+//! Main window: a single list of accounts. "Buka" opens Claude with that account, "Ubah"
+//! opens the account's name, color, and settings right below its row.
 
 use gpui_kit::component::button::{Button, ButtonVariants as _};
-use gpui_kit::component::input::{Input, InputState, Textarea, TextareaState};
+use gpui_kit::component::input::{InputState, Textarea, TextareaState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::notification::Notification;
 use gpui_kit::component::radio::RadioGroup;
 use gpui_kit::component::switch::Switch;
-use gpui_kit::component::{
-    ActiveTheme, Disableable as _, Sizable as _, WindowExt as _, h_flex, v_flex,
-};
+use gpui_kit::component::{ActiveTheme, Disableable as _, WindowExt as _, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use mca_core::engine::QuitDecision;
 use mca_core::settings::{AccountMode, RelaunchPolicy, Settings};
 use mca_core::{CliLink, McpPolicy, Profile, ProfileColor, ProfileId, ProfileStatus};
 
-use super::{color, dot, monogram, muted, note};
+use super::{ControlExt as _, color, dot, field, monogram, muted, note};
 use crate::model::{AddFlow, AppEvent, AppModel, ToastKind};
 use crate::tray::hotkey_label;
 
-/// Jarak tepi kiri/kanan setiap baris.
+/// Left/right edge padding of every row.
 const EDGE: f32 = 20.;
-/// Ukuran monogram di daftar.
+/// Monogram size in the list.
 const MONO: f32 = 32.;
-/// Jarak monogram ke nama.
+/// Gap between the monogram and the name.
 const GAP: f32 = 12.;
 
 #[derive(Clone, PartialEq)]
@@ -37,7 +35,7 @@ enum View {
 pub struct MainView {
     model: Entity<AppModel>,
     view: View,
-    /// Akun yang editornya terbuka di bawah barisnya.
+    /// The account whose editor is open below its row.
     editing: Option<ProfileId>,
     advanced: bool,
     exporting: bool,
@@ -88,8 +86,8 @@ impl MainView {
                         window.push_notification(n, cx);
                     }
                     AppEvent::Select(id) => {
-                        // Akun baru / hasil impor: tutup editor akun lain supaya barisnya
-                        // langsung terlihat di daftar.
+                        // New / imported account: close other accounts' editors so its row
+                        // is immediately visible in the list.
                         this.view = View::List;
                         if this.editing.is_some_and(|e| e != *id) {
                             this.editing = None;
@@ -238,7 +236,7 @@ impl MainView {
         cx.notify();
     }
 
-    // ------------------------------------------------------------------ kerangka
+    // ------------------------------------------------------------------ layout
 
     fn toolbar(&self, cx: &Context<Self>) -> AnyElement {
         let theme = cx.theme();
@@ -259,8 +257,7 @@ impl MainView {
         };
         let back = Button::new("tb-back")
             .label("Kembali")
-            .ghost()
-            .small()
+            .control()
             .on_click(cx.listener(|this, _, _, cx| this.back(cx)));
         match &self.view {
             View::List => {
@@ -270,7 +267,7 @@ impl MainView {
                     .child(
                         Button::new("tb-add")
                             .label("Tambah akun")
-                            .small()
+                            .control()
                             .disabled(disabled)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.add_account(cx));
@@ -286,7 +283,7 @@ impl MainView {
                 let copy = text.clone();
                 bar.child(back)
                     .child(title("Diagnostik"))
-                    .child(Button::new("tb-copy").label("Salin").small().on_click(
+                    .child(Button::new("tb-copy").label("Salin").control().on_click(
                         move |_, _, cx| {
                             cx.write_to_clipboard(ClipboardItem::new_string(copy.to_string()))
                         },
@@ -313,8 +310,7 @@ impl MainView {
             .child(
                 Button::new("ft-settings")
                     .label("Pengaturan")
-                    .ghost()
-                    .small()
+                    .control()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.view = View::Settings;
                         cx.notify();
@@ -323,8 +319,8 @@ impl MainView {
             .into_any_element()
     }
 
-    /// Pemberitahuan selebar jendela, tepat di bawah toolbar. Bukan kartu: satu baris
-    /// berlatar tipis yang hilang begitu urusannya selesai.
+    /// A window-wide notice, right below the toolbar. Not a card: a single row with a
+    /// subtle background that disappears as soon as the matter is resolved.
     fn strip(kind: ToastKind, cx: &App) -> Div {
         let t = cx.theme();
         let bg = match kind {
@@ -372,7 +368,7 @@ impl MainView {
             );
         }
 
-        // Claude tidak mau menutup: keputusan pengguna dibutuhkan sekarang.
+        // Claude won't close: a user decision is needed now.
         if m.quit_prompt.is_some() {
             out.push(
                 Self::strip(ToastKind::Warning, cx)
@@ -382,7 +378,7 @@ impl MainView {
                     .child(
                         Button::new("qt-wait")
                             .label("Tunggu")
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model
                                     .update(cx, |m, cx| m.answer_quit(QuitDecision::Wait, cx))
@@ -392,7 +388,7 @@ impl MainView {
                         Button::new("qt-kill")
                             .label("Tutup paksa")
                             .danger()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model
                                     .update(cx, |m, cx| m.answer_quit(QuitDecision::ForceKill, cx))
@@ -401,8 +397,7 @@ impl MainView {
                     .child(
                         Button::new("qt-cancel")
                             .label("Batal")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model
                                     .update(cx, |m, cx| m.answer_quit(QuitDecision::Cancel, cx))
@@ -412,7 +407,7 @@ impl MainView {
             );
         }
 
-        // Operasi yang tidak terikat ke satu baris akun (ekspor, impor, pemulihan, …).
+        // Operations not tied to a single account row (export, import, recovery, …).
         if let Some(b) = &m.busy
             && b.target.is_none()
             && !b.waiting_login
@@ -438,15 +433,9 @@ impl MainView {
                     .child(muted(step, cx)),
             );
             if b.can_cancel() && !b.cancel_requested {
-                el = el.child(
-                    Button::new("op-cancel")
-                        .label("Batal")
-                        .ghost()
-                        .small()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.model.update(cx, |m, cx| m.cancel_op(cx))
-                        })),
-                );
+                el = el.child(Button::new("op-cancel").label("Batal").control().on_click(
+                    cx.listener(|this, _, _, cx| this.model.update(cx, |m, cx| m.cancel_op(cx))),
+                ));
             }
             out.push(el.into_any_element());
         }
@@ -464,7 +453,7 @@ impl MainView {
                     .child(
                         Button::new("nt-recover")
                             .label("Pulihkan")
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.recover(cx))
                             })),
@@ -488,7 +477,7 @@ impl MainView {
                     .child(
                         Button::new("nt-relaunch")
                             .label("Buka lagi")
-                            .small()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let ids = ids.clone();
                                 this.model.update(cx, |m, cx| m.relaunch(ids, cx));
@@ -497,8 +486,7 @@ impl MainView {
                     .child(
                         Button::new("nt-relaunch-no")
                             .label("Abaikan")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| {
                                     m.relaunch_suggest.clear();
@@ -510,7 +498,7 @@ impl MainView {
             );
         }
 
-        // Swap hanya relevan bila ada lebih dari satu akun di folder utama.
+        // Swap is only relevant when there is more than one account in the main folder.
         let swap_used = m.settings().new_account_mode == AccountMode::Swap
             || m.snap.profiles.iter().filter(|p| !p.is_parallel()).count() > 1;
         if let Some(g) = &s.guard_error
@@ -526,7 +514,7 @@ impl MainView {
             );
         }
 
-        // Claude utama login dengan akun yang belum ada di daftar.
+        // The main Claude is logged in with an account that isn't in the list yet.
         if let Some(u) = &s.live_uuid
             && m.add.is_none()
             && m.busy.is_none()
@@ -548,12 +536,12 @@ impl MainView {
                         div()
                             .flex_1()
                             .min_w(px(120.))
-                            .child(Input::new(&self.new_name_in).small()),
+                            .child(field(&self.new_name_in)),
                     )
                     .child(
                         Button::new("nt-adopt")
                             .label("Simpan")
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, window, cx| {
                                 let name = this.take_new_name(window, cx);
                                 this.model.update(cx, |m, cx| m.adopt_live(name, None, cx));
@@ -584,8 +572,7 @@ impl MainView {
                         d.child(
                             Button::new("add-cancel")
                                 .label("Batal")
-                                .ghost()
-                                .small()
+                                .control()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.model.update(cx, |m, cx| m.cancel_op(cx))
                                 })),
@@ -598,13 +585,13 @@ impl MainView {
                     div()
                         .flex_1()
                         .min_w(px(120.))
-                        .child(Input::new(&self.new_name_in).small()),
+                        .child(field(&self.new_name_in)),
                 )
                 .child(
                     Button::new("add-save")
                         .label("Simpan")
                         .primary()
-                        .small()
+                        .control()
                         .on_click(cx.listener(|this, _, window, cx| {
                             let name = this.take_new_name(window, cx);
                             this.model
@@ -623,7 +610,7 @@ impl MainView {
                     .child(
                         Button::new("add-reopen")
                             .label("Buka lagi")
-                            .small()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.model.update(cx, |m, cx| {
                                     m.dismiss_add(cx);
@@ -634,8 +621,9 @@ impl MainView {
                     .child(
                         Button::new("add-discard")
                             .label("Hapus")
-                            .ghost()
-                            .small()
+                            .danger()
+                            .outline()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.discard_pending(pid, cx))
                             })),
@@ -643,8 +631,7 @@ impl MainView {
                     .child(
                         Button::new("add-close")
                             .label("Nanti saja")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.dismiss_add(cx))
                             })),
@@ -659,7 +646,7 @@ impl MainView {
                     el = el.child(
                         Button::new("add-back")
                             .label(format!("Kembali ke {name}"))
-                            .small()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.model.update(cx, |m, cx| {
                                     m.dismiss_add(cx);
@@ -668,21 +655,15 @@ impl MainView {
                             })),
                     );
                 }
-                el.child(
-                    Button::new("add-close")
-                        .label("Tutup")
-                        .ghost()
-                        .small()
-                        .on_click(cx.listener(|this, _, _, cx| {
-                            this.model.update(cx, |m, cx| m.dismiss_add(cx))
-                        })),
-                )
+                el.child(Button::new("add-close").label("Tutup").control().on_click(
+                    cx.listener(|this, _, _, cx| this.model.update(cx, |m, cx| m.dismiss_add(cx))),
+                ))
             }
         };
         Some(el.into_any_element())
     }
 
-    // ------------------------------------------------------------------ daftar akun
+    // ------------------------------------------------------------------ account list
 
     fn list(&self, cx: &Context<Self>) -> AnyElement {
         let profiles = self.model.read(cx).snap.profiles.clone();
@@ -706,7 +687,7 @@ impl MainView {
         let busy_here = m.busy.as_ref().filter(|b| b.target == Some(id));
         let busy = m.busy.is_some();
 
-        // Baris kedua: status bila perlu perhatian, selain itu email / id akun.
+        // Second line: the status when it needs attention, otherwise the email / account id.
         let sub = m.profile_sub(p);
         let sub_color = match &p.status {
             ProfileStatus::Ready if open => theme.foreground,
@@ -733,8 +714,7 @@ impl MainView {
                     d.child(
                         Button::new(("row-cancel", ix))
                             .label("Batal")
-                            .ghost()
-                            .xsmall()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.cancel_op(cx))
                             })),
@@ -744,8 +724,7 @@ impl MainView {
         } else if open {
             Button::new(("row-show", ix))
                 .label("Tampilkan")
-                .ghost()
-                .small()
+                .control()
                 .tooltip("Bawa jendela Claude akun ini ke depan")
                 .disabled(busy)
                 .on_click(cx.listener(move |this, _, _, cx| {
@@ -753,7 +732,7 @@ impl MainView {
                 }))
                 .into_any_element()
         } else {
-            // Akun folder utama yang bukan login aktif butuh tukar login (Swap).
+            // A main folder account that isn't the active login needs a login swap (Swap).
             let guard = (!p.is_parallel() && st.active_profile != Some(id))
                 .then(|| st.guard_error.clone())
                 .flatten();
@@ -763,7 +742,8 @@ impl MainView {
                 } else {
                     "Buka"
                 })
-                .small()
+                .primary()
+                .control()
                 .disabled(busy || guard.is_some())
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.model.update(cx, |m, cx| m.activate(id, None, cx))
@@ -798,8 +778,7 @@ impl MainView {
             .child(
                 Button::new(("row-edit", ix))
                     .label(if editing { "Selesai" } else { "Ubah" })
-                    .ghost()
-                    .small()
+                    .control()
                     .on_click(
                         cx.listener(move |this, _, window, cx| this.toggle_edit(id, window, cx)),
                     ),
@@ -855,17 +834,17 @@ impl MainView {
 
         let fields = h_flex()
             .gap_2()
-            .child(div().flex_1().child(Input::new(&self.name_in).small()))
-            .child(div().flex_1().child(Input::new(&self.email_in).small()));
+            .child(div().flex_1().child(field(&self.name_in)))
+            .child(div().flex_1().child(field(&self.email_in)));
 
         let actions = h_flex()
-            .gap_1()
+            .gap_2()
             .items_center()
             .child(
                 Button::new("ed-save")
                     .label("Simpan")
                     .primary()
-                    .small()
+                    .control()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let name = this.name_in.read(cx).value().to_string();
                         let email = this.email_in.read(cx).value().to_string();
@@ -876,8 +855,7 @@ impl MainView {
             .child(
                 Button::new("ed-up")
                     .label("↑")
-                    .ghost()
-                    .small()
+                    .symbol()
                     .tooltip("Naikkan di daftar")
                     .disabled(ix == 0)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -887,8 +865,7 @@ impl MainView {
             .child(
                 Button::new("ed-down")
                     .label("↓")
-                    .ghost()
-                    .small()
+                    .symbol()
                     .tooltip("Turunkan di daftar")
                     .disabled(ix + 1 >= count)
                     .on_click(cx.listener(move |this, _, _, cx| {
@@ -903,8 +880,7 @@ impl MainView {
                     } else {
                         "Lanjutan"
                     })
-                    .ghost()
-                    .small()
+                    .control()
                     .on_click(cx.listener(|this, _, _, cx| {
                         this.advanced = !this.advanced;
                         cx.notify();
@@ -925,7 +901,7 @@ impl MainView {
                 h_flex().child(
                     Button::new("ed-quit")
                         .label("Tutup Claude akun ini")
-                        .small()
+                        .control()
                         .disabled(busy)
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.model.update(cx, |m, cx| m.quit_parallel(id, cx))
@@ -937,7 +913,7 @@ impl MainView {
             col = col.child(self.advanced_section(p, cx));
         }
 
-        // Hapus dari daftar, dengan konfirmasi di tempat.
+        // Remove from the list, with inline confirmation.
         let blocked = if live_here {
             Some("Akun ini sedang login di Claude utama. Buka akun lain dulu.")
         } else if running_par {
@@ -958,7 +934,7 @@ impl MainView {
                         Button::new("ed-del-yes")
                             .label("Hapus")
                             .danger()
-                            .small()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 this.confirm_delete = false;
                                 this.model.update(cx, |m, cx| m.delete(id, cx));
@@ -967,8 +943,7 @@ impl MainView {
                     .child(
                         Button::new("ed-del-no")
                             .label("Batal")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.confirm_delete = false;
                                 cx.notify();
@@ -978,8 +953,9 @@ impl MainView {
         } else {
             let mut del = Button::new("ed-del")
                 .label("Hapus dari daftar…")
-                .ghost()
-                .small()
+                .danger()
+                .outline()
+                .control()
                 .disabled(busy || blocked.is_some())
                 .on_click(cx.listener(|this, _, _, cx| {
                     this.confirm_delete = true;
@@ -993,7 +969,7 @@ impl MainView {
         col.into_any_element()
     }
 
-    /// Satu pengaturan di bagian lanjutan: judul, penjelasan, lalu kontrolnya.
+    /// A single setting in the advanced section: title, explanation, then its control.
     fn item(title: &'static str, desc: impl Into<SharedString>, cx: &App) -> Div {
         v_flex()
             .gap_1()
@@ -1010,7 +986,7 @@ impl MainView {
         let follows = m.settings().cli_follows_active_profile;
         let theme = cx.theme();
 
-        // Server MCP
+        // MCP servers
         let per_profile = p.mcp == McpPolicy::PerProfile;
         let mut mcp = Self::item(
             "Server MCP",
@@ -1042,7 +1018,7 @@ impl MainView {
                     .child(
                         Button::new("adv-mcp-save")
                             .label("Simpan server")
-                            .small()
+                            .control()
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let text = this.mcp_in.read(cx).value().to_string();
                                 this.model.update(cx, |m, cx| m.save_mcp(id, text, cx));
@@ -1051,8 +1027,7 @@ impl MainView {
                     .child(
                         Button::new("adv-mcp-close")
                             .label("Tutup")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.mcp_open = false;
                                 cx.notify();
@@ -1064,7 +1039,7 @@ impl MainView {
                 h_flex().child(
                     Button::new("adv-mcp-edit")
                         .label("Ubah daftar server")
-                        .small()
+                        .control()
                         .on_click(
                             cx.listener(move |this, _, window, cx| this.open_mcp(id, window, cx)),
                         ),
@@ -1072,7 +1047,7 @@ impl MainView {
             );
         }
 
-        // Claude Code di terminal
+        // Claude Code in the terminal
         let cli_desc = match &p.cli {
             CliLink::None => "Memakai login Claude Code bawaan (~/.claude).".to_string(),
             CliLink::ConfigDir { .. } => format!(
@@ -1097,7 +1072,7 @@ impl MainView {
                 } else {
                     "Pakai folder sendiri"
                 })
-                .small()
+                .control()
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.model.update(cx, |m, cx| m.cli_setup(id, cx))
                 })),
@@ -1106,7 +1081,7 @@ impl MainView {
             cli_btns = cli_btns.child(
                 Button::new("adv-cli-unlink")
                     .label("Kembali ke ~/.claude")
-                    .small()
+                    .control()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.model.update(cx, |m, cx| m.cli_unlink(id, cx))
                     })),
@@ -1116,7 +1091,7 @@ impl MainView {
             cli_btns = cli_btns.child(
                 Button::new("adv-cli-global")
                     .label("Tukar ~/.claude saat pindah")
-                    .small()
+                    .control()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.model.update(cx, |m, cx| m.cli_global_swap(id, cx))
                     })),
@@ -1124,7 +1099,7 @@ impl MainView {
         }
         let cli = Self::item("Claude Code di terminal", cli_desc, cx).child(cli_btns);
 
-        // Folder data Claude
+        // Claude data folder
         let folder = if p.is_parallel() {
             Self::item(
                 "Folder data",
@@ -1135,7 +1110,7 @@ impl MainView {
                 h_flex().child(
                     Button::new("adv-to-swap")
                         .label("Pindahkan ke folder utama")
-                        .small()
+                        .control()
                         .disabled(busy || running_par)
                         .tooltip(if running_par {
                             "Tutup Claude akun ini dulu"
@@ -1157,7 +1132,7 @@ impl MainView {
                 h_flex().child(
                     Button::new("adv-to-own")
                         .label("Pindahkan ke folder sendiri")
-                        .small()
+                        .control()
                         .disabled(busy || live_here)
                         .tooltip(if live_here {
                             "Akun ini sedang login di Claude utama. Buka akun lain dulu."
@@ -1171,7 +1146,7 @@ impl MainView {
             )
         };
 
-        // Ekspor
+        // Export
         let name = p.name.clone();
         let mut export = Self::item(
             "Ekspor ke file",
@@ -1180,7 +1155,7 @@ impl MainView {
         );
         if self.exporting {
             export = export
-                .child(Input::new(&self.pass_in).small())
+                .child(field(&self.pass_in))
                 .child(
                     Switch::new("adv-ex-vault")
                         .checked(self.include_vault)
@@ -1196,7 +1171,7 @@ impl MainView {
                         .child(
                             Button::new("adv-ex-go")
                                 .label("Pilih lokasi dan simpan")
-                                .small()
+                                .control()
                                 .disabled(busy)
                                 .on_click(cx.listener(move |this, _, window, cx| {
                                     this.pick_export(id, name.clone(), window, cx)
@@ -1205,8 +1180,7 @@ impl MainView {
                         .child(
                             Button::new("adv-ex-cancel")
                                 .label("Batal")
-                                .ghost()
-                                .small()
+                                .control()
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.exporting = false;
                                     cx.notify();
@@ -1215,7 +1189,7 @@ impl MainView {
                 );
         } else {
             export = export.child(
-                h_flex().child(Button::new("adv-ex").label("Ekspor…").small().on_click(
+                h_flex().child(Button::new("adv-ex").label("Ekspor…").control().on_click(
                     cx.listener(|this, _, _, cx| {
                         this.exporting = true;
                         cx.notify();
@@ -1268,11 +1242,12 @@ impl MainView {
                 .child(
                     h_flex()
                         .gap_2()
-                        .child(div().flex_1().child(Input::new(&self.new_name_in)))
+                        .child(div().flex_1().child(field(&self.new_name_in)))
                         .child(
                             Button::new("onb-save")
                                 .label("Simpan")
                                 .primary()
+                                .control()
                                 .disabled(m.busy.is_some())
                                 .on_click(cx.listener(|this, _, window, cx| {
                                     let name = this.take_new_name(window, cx);
@@ -1296,7 +1271,7 @@ impl MainView {
         }
     }
 
-    // ------------------------------------------------------------------ pengaturan
+    // ------------------------------------------------------------------ settings
 
     fn group(title: &'static str) -> Div {
         v_flex().gap_2().child(
@@ -1358,21 +1333,19 @@ impl MainView {
                     .child(
                         Button::new("st-open")
                             .label("Buka folder")
-                            .small()
+                            .control()
                             .on_click(move |_, _, cx| cx.reveal_path(&root)),
                     )
                     .child(
                         Button::new("st-logs")
                             .label("Buka log")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(move |_, _, cx| cx.reveal_path(&logs)),
                     )
                     .child(
                         Button::new("st-doctor")
                             .label("Diagnostik")
-                            .ghost()
-                            .small()
+                            .control()
                             .disabled(busy)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.doctor(cx))
@@ -1381,8 +1354,7 @@ impl MainView {
                     .child(
                         Button::new("st-recover")
                             .label("Pulihkan pindah akun yang terputus")
-                            .ghost()
-                            .small()
+                            .control()
                             .disabled(busy)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.model.update(cx, |m, cx| m.recover(cx))
@@ -1391,8 +1363,7 @@ impl MainView {
                     .child(
                         Button::new("st-import")
                             .label("Impor dari file…")
-                            .ghost()
-                            .small()
+                            .control()
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.importing = !this.importing;
                                 cx.notify();
@@ -1408,7 +1379,7 @@ impl MainView {
                         "Impor tidak menyentuh data Claude yang sedang dipakai.",
                         cx,
                     ))
-                    .child(Input::new(&self.pass_in).small())
+                    .child(field(&self.pass_in))
                     .child(
                         Switch::new("st-im-replace")
                             .checked(self.import_replace)
@@ -1422,7 +1393,7 @@ impl MainView {
                         h_flex().child(
                             Button::new("st-im-go")
                                 .label("Pilih file dan impor")
-                                .small()
+                                .control()
                                 .disabled(busy)
                                 .on_click(
                                     cx.listener(|this, _, window, cx| this.pick_import(window, cx)),

@@ -1,4 +1,4 @@
-//! Model data profil (lihat `docs/03-arsitektur.md` §5).
+//! Profile data model (see `docs/03-architecture.md` §5).
 
 use std::fmt;
 use std::path::PathBuf;
@@ -7,7 +7,7 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// ID profil milik aplikasi (UUID v4). Tidak sama dengan UUID akun Claude.
+/// App-owned profile ID (UUID v4). Not the same as the Claude account UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct ProfileId(pub Uuid);
@@ -21,7 +21,7 @@ impl ProfileId {
         Uuid::parse_str(s).ok().map(ProfileId)
     }
 
-    /// 8 karakter pertama, untuk tampilan.
+    /// First 8 characters, for display.
     pub fn short(&self) -> String {
         self.0.simple().to_string()[..8].to_string()
     }
@@ -39,7 +39,7 @@ impl fmt::Display for ProfileId {
     }
 }
 
-/// UUID akun Claude (dari `lastKnownAccountUuid`), dinormalisasi huruf kecil.
+/// Claude account UUID (from `lastKnownAccountUuid`), normalized to lowercase.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct AccountUuid(String);
@@ -56,7 +56,7 @@ impl AccountUuid {
         &self.0
     }
 
-    /// Versi terpotong yang aman ditampilkan/dicatat ("3f2a8c1e…").
+    /// Truncated form that is safe to display/log ("3f2a8c1e…").
     pub fn short(&self) -> String {
         format!("{}…", &self.0[..8])
     }
@@ -81,7 +81,7 @@ impl fmt::Display for AccountUuid {
     }
 }
 
-/// Sidik jari kunci enkripsi Claude (`os_crypt`) — hash dari nilai yang masih terenkripsi.
+/// Fingerprint of Claude's encryption key (`os_crypt`) — a hash of the still-encrypted value.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Fingerprint(pub String);
@@ -107,7 +107,7 @@ pub enum ProfileColor {
 }
 
 impl ProfileColor {
-    /// Urutan pilihan warna; akun baru memakai warna pertama yang belum terpakai.
+    /// Color choice order; a new account gets the first color not yet in use.
     pub const ALL: [ProfileColor; 8] = [
         ProfileColor::Blue,
         ProfileColor::Green,
@@ -119,10 +119,10 @@ impl ProfileColor {
         ProfileColor::Gray,
     ];
 
-    /// Warna RGB 0xRRGGBB.
+    /// RGB color 0xRRGGBB.
     pub fn rgb(self) -> u32 {
         match self {
-            // Cukup gelap untuk huruf putih di monogram (kontras >= 4:1).
+            // Dark enough for white letters in the monogram (contrast >= 4:1).
             ProfileColor::Orange => 0xC2580A,
             ProfileColor::Blue => 0x2F6BD8,
             ProfileColor::Green => 0x1D8251,
@@ -154,7 +154,7 @@ impl ProfileColor {
             .find(|c| format!("{c:?}").to_lowercase() == s || c.label() == s)
     }
 
-    /// Warna yang belum dipakai profil lain (atau berputar).
+    /// A color not yet used by another profile (or cycle around).
     pub fn next_free(used: &[ProfileColor]) -> Self {
         Self::ALL
             .into_iter()
@@ -184,12 +184,12 @@ pub enum McpPolicy {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CliLink {
-    /// Profil memakai `~/.claude` (env tidak di-set).
+    /// The profile uses `~/.claude` (env var not set).
     #[default]
     None,
-    /// `CLAUDE_CONFIG_DIR` per profil.
+    /// Per-profile `CLAUDE_CONFIG_DIR`.
     ConfigDir { dir: PathBuf },
-    /// Tukar kredensial global `~/.claude` (hanya bila tidak ada sesi Claude Code berjalan).
+    /// Swap the global `~/.claude` credentials (only when no Claude Code session is running).
     GlobalSwap,
 }
 
@@ -222,8 +222,8 @@ impl fmt::Display for ProfileStatus {
     }
 }
 
-/// Profil akun. Disimpan di `profiles/<id>/profile.toml` (tanpa secret).
-/// "Aktif" tidak disimpan: dihitung dari UUID live == `account_uuid`.
+/// An account profile. Stored in `profiles/<id>/profile.toml` (without secrets).
+/// "Active" is not stored: it is computed from live UUID == `account_uuid`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Profile {
     pub id: ProfileId,
@@ -285,7 +285,7 @@ impl Profile {
         }
     }
 
-    /// Nama + petunjuk email bila ada.
+    /// Name + email hint, if any.
     pub fn display_name(&self) -> String {
         match &self.email_hint {
             Some(e) if !e.is_empty() => format!("{} ({e})", self.name),

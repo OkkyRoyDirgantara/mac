@@ -1,7 +1,7 @@
-//! Mode Paralel (lihat `docs/03-arsitektur.md` §10 dan ADR-0002).
+//! Parallel mode (see `docs/03-architecture.md` §10 and ADR-0002).
 //!
-//! Setiap profil paralel punya data dir sendiri dan diluncurkan dengan `--user-data-dir`.
-//! Satu akun hanya hidup di satu tempat: konversi **memindahkan** login, tidak menyalinnya.
+//! Every parallel profile has its own data dir and is launched with `--user-data-dir`.
+//! An account lives in only one place: conversion **moves** the login, it does not copy it.
 
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -17,14 +17,14 @@ use crate::model::{ProfileId, ProfileMode, ProfileStatus};
 use crate::store::ProfileStore;
 use crate::vault::{self, CaptureCtx};
 
-/// Versi MSIX minimum yang mendukung `--user-data-dir` (regresi di 2.42304.x).
+/// Minimum MSIX version that supports `--user-data-dir` (regression in 2.42304.x).
 pub const MSIX_MIN_VERSION: semver::Version = semver::Version::new(3, 1623, 0);
 
-/// File yang disalin dari data dir default ke data dir paralel (Windows: kunci `os_crypt`).
+/// Files copied from the default data dir to a parallel data dir (Windows: the `os_crypt` key).
 pub const SEED_FILES: &[&str] = &["Local State"];
 
 impl Engine<'_> {
-    /// Version gate mode Paralel.
+    /// Version gate for Parallel mode.
     pub fn parallel_supported(&self, t: &Target) -> Result<(), EngineError> {
         if t.install.kind.is_msix() {
             match t.install.semver() {
@@ -69,7 +69,8 @@ impl Engine<'_> {
         Ok(!self.instances_of(&t, dir)?.is_empty())
     }
 
-    /// Ubah profil Swap menjadi Paralel: pasang vault ke `instances/<id>` lalu kosongkan vault.
+    /// Convert a Swap profile to Parallel: install the vault into `instances/<id>`, then empty
+    /// the vault.
     pub fn convert_to_parallel(
         &self,
         store: &mut ProfileStore,
@@ -83,7 +84,7 @@ impl Engine<'_> {
         if p.is_parallel() {
             return Ok(());
         }
-        // Akun tidak boleh sedang live di instance default.
+        // The account must not be live in the default instance.
         let live =
             config::read_effective(&t.data_dir, &t.layout.minimal)?.identity(&t.layout.minimal);
         if live.is_some() && live == p.account_uuid {
@@ -113,7 +114,7 @@ impl Engine<'_> {
             }
         }
         vault::restore(&self.paths.vault(id), &dir, &t.layout, &self.faults)?;
-        // Pindah, bukan salin: mode disimpan dulu, baru vault dikosongkan.
+        // Move, not copy: the mode is saved first, only then is the vault emptied.
         store.update(id, |p| {
             p.mode = ProfileMode::Parallel {
                 data_dir: dir.clone(),
@@ -123,8 +124,8 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Ubah profil Paralel kembali menjadi Swap: capture dari data dir paralel ke vault,
-    /// lalu hapus artefak login di data dir paralel.
+    /// Convert a Parallel profile back to Swap: capture from the parallel data dir into the
+    /// vault, then remove the login artifacts in the parallel data dir.
     pub fn convert_to_swap(
         &self,
         store: &mut ProfileStore,
@@ -179,7 +180,7 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Profil paralel baru yang kosong (login dilakukan di jendela instance baru).
+    /// A new, empty parallel profile (login happens in the new instance's window).
     pub fn create_parallel_profile(
         &self,
         store: &mut ProfileStore,
@@ -207,7 +208,7 @@ impl Engine<'_> {
         Ok(id)
     }
 
-    /// Jalankan instance paralel profil. Tidak menyentuh instance default.
+    /// Run the profile's parallel instance. Does not touch the default instance.
     pub fn launch_parallel(
         &self,
         store: &mut ProfileStore,
@@ -228,7 +229,8 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Perbarui `account_uuid` profil paralel dari data dir-nya (setelah login di instance).
+    /// Update a parallel profile's `account_uuid` from its data dir (after login in the
+    /// instance).
     pub fn refresh_parallel_identity(
         &self,
         store: &mut ProfileStore,
@@ -277,8 +279,8 @@ impl Engine<'_> {
     }
 }
 
-/// Watchdog update (§10): ingat instance paralel yang berjalan; bila semuanya mati
-/// bersamaan dan versi Claude berubah, laporkan profil yang perlu dijalankan ulang.
+/// Update watchdog (§10): remember the running parallel instances; if they all die at
+/// once and the Claude version changes, report the profiles that need relaunching.
 #[derive(Debug, Default)]
 pub struct UpdateWatchdog {
     running: Vec<ProfileId>,
@@ -290,12 +292,12 @@ pub struct UpdateWatchdog {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum WatchdogEvent {
-    /// Claude ter-update; profil ini sebelumnya berjalan.
+    /// Claude was updated; these profiles were running before.
     RelaunchSuggested(Vec<ProfileId>),
 }
 
 impl UpdateWatchdog {
-    /// Dipanggil berkala (mis. tiap 3 detik) dengan kondisi terbaru.
+    /// Called periodically (e.g. every 3 seconds) with the latest state.
     pub fn tick(
         &mut self,
         parallel_running: &[ProfileId],
@@ -309,7 +311,7 @@ impl UpdateWatchdog {
         let was_any = !self.running.is_empty();
         let now_none = parallel_running.is_empty();
         if was_any && now_none && !default_running {
-            // Semua instance (paralel + default) mati bersamaan.
+            // All instances (parallel + default) died at once.
             self.all_died_at = Some(now);
             self.died = self.running.clone();
         }
@@ -324,7 +326,7 @@ impl UpdateWatchdog {
                 )));
                 self.all_died_at = None;
             } else if now.duration_since(t0) > Duration::from_secs(120) {
-                // Bukan update: pengguna menutup semuanya.
+                // Not an update: the user closed everything.
                 self.all_died_at = None;
                 self.died.clear();
             }
@@ -347,9 +349,9 @@ mod tests {
         let mut w = UpdateWatchdog::default();
         let a = ProfileId::new();
         assert_eq!(w.tick(&[a], true, Some("6.1.0"), None), None);
-        // semua mati
+        // everything died
         assert_eq!(w.tick(&[], false, Some("6.1.0"), None), None);
-        // default hidup lagi dengan versi baru
+        // default is alive again with a new version
         assert_eq!(
             w.tick(&[], true, Some("6.2.0"), None),
             Some(WatchdogEvent::RelaunchSuggested(vec![a]))

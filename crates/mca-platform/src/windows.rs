@@ -1,4 +1,4 @@
-//! Implementasi Windows (lihat `docs/03-arsitektur.md` §4).
+//! Windows implementation (see `docs/03-architecture.md` §4).
 
 use std::os::windows::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -47,11 +47,11 @@ fn os(e: impl std::fmt::Display) -> HostError {
     HostError::Os(e.to_string())
 }
 
-/// COM/WinRT di thread ini (MTA). Di-uninit saat drop bila kita yang menginisialisasi.
+/// COM/WinRT on this thread (MTA). Uninitialized on drop if we initialized it.
 struct ComGuard(bool);
 impl ComGuard {
     fn new() -> Self {
-        // S_OK/S_FALSE → perlu uninit; RPC_E_CHANGED_MODE → thread sudah STA, pakai apa adanya.
+        // S_OK/S_FALSE → needs uninit; RPC_E_CHANGED_MODE → thread is already STA, use as is.
         let hr = unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) };
         ComGuard(hr.is_ok())
     }
@@ -64,7 +64,7 @@ impl Drop for ComGuard {
     }
 }
 
-// ---------------------------------------------------------------- deteksi
+// ---------------------------------------------------------------- detection
 
 struct MsixPackage {
     install_dir: PathBuf,
@@ -118,8 +118,8 @@ fn config_mtime(dir: &Path) -> Option<std::time::SystemTime> {
         .max()
 }
 
-/// Pilih data dir MSIX (§4): Claude-Data → Packages\…\Roaming\Claude. Kandidat dengan
-/// penanda `.user-data-left.*` atau tanpa `config.json` diabaikan; sisanya yang paling baru.
+/// Pick the MSIX data dir (§4): Claude-Data → Packages\…\Roaming\Claude. Candidates with a
+/// `.user-data-left.*` marker or without `config.json` are ignored; of the rest, the newest wins.
 fn msix_data_dir() -> (InstallKind, PathBuf) {
     let local = local_data_dir();
     let candidates = [
@@ -204,7 +204,7 @@ impl ClaudeHost for WinHost {
                     });
                 }
             }
-            Err(e) => tracing::warn!("PackageManager gagal: {e}"),
+            Err(e) => tracing::warn!("PackageManager failed: {e}"),
         }
         out.extend(squirrel());
         Ok(out)
@@ -247,7 +247,7 @@ impl ClaudeHost for WinHost {
         let tree = procs::tree(&snap, inst.pid);
         let mut sys = sysinfo::System::new().map_err(os)?;
         sys.refresh_processes(sysinfo::ProcessesToUpdate::All, true);
-        // Anak dulu, induk terakhir.
+        // Children first, parent last.
         for pid in tree.iter().rev() {
             if let Some(p) = sys.process(sysinfo::Pid::from_u32(*pid)) {
                 p.kill();
@@ -269,7 +269,7 @@ impl ClaudeHost for WinHost {
                 match spawn_detached(&install.exe, std::slice::from_ref(&arg)) {
                     Ok(pid) => Ok(Some(pid)),
                     Err(e) => match aumid {
-                        // Fallback: aktivasi paket dengan argumen.
+                        // Fallback: activate the package with arguments.
                         Some(a) => activate(a, &format!("\"{arg}\"")).map(Some),
                         None => Err(e),
                     },
@@ -324,7 +324,7 @@ fn check(code: WIN32_ERROR, what: &str) -> Result<(), HostError> {
     }
 }
 
-/// Minta proses keluar dengan bersih seperti installer (Restart Manager).
+/// Ask the process to exit cleanly, the way an installer does (Restart Manager).
 fn restart_manager_shutdown(pid: u32) -> Result<(), HostError> {
     let start = process_start_time(pid)?;
     let mut session = 0u32;
@@ -343,7 +343,7 @@ fn restart_manager_shutdown(pid: u32) -> Result<(), HostError> {
                 RmRegisterResources(session, None, Some(&[app]), None),
                 "RmRegisterResources",
             )?;
-            // 0 = tanpa paksa: aplikasi diberi kesempatan menutup sendiri.
+            // 0 = no forcing: the app gets a chance to close itself.
             check(RmShutdown(session, 0, None), "RmShutdown")
         })();
         let _ = RmEndSession(session);
@@ -411,7 +411,7 @@ impl CliEnv for WinCliEnv {
                 }
                 None => {
                     let r = RegDeleteKeyValueW(HKEY_CURRENT_USER, ENV_KEY, PCWSTR(name.as_ptr()));
-                    // Tidak ada nilai = sudah sesuai.
+                    // No value = already as desired.
                     if r != ERROR_SUCCESS && r.0 != 2 {
                         check(r, "RegDeleteKeyValueW")?;
                     }

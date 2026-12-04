@@ -1,7 +1,7 @@
-//! Layanan bersama antara thread UI dan thread engine.
+//! Services shared between the UI thread and the engine thread.
 //!
-//! `Services` tidak bisa diubah setelah dibuat; perubahan settings membuat
-//! `Services` baru (lihat `AppModel::save_settings`).
+//! `Services` is immutable once created; a settings change creates a new
+//! `Services` (see `AppModel::save_settings`).
 
 use std::sync::{Arc, Mutex};
 
@@ -18,8 +18,8 @@ pub struct Services {
     pub settings: Settings,
     pub manifest: AuthManifest,
     pub sys: mca_platform::System,
-    /// Satu operasi engine sekaligus di dalam aplikasi. Antar proses (CLI) dijaga
-    /// oleh `SwitchLock` di engine.
+    /// One engine operation at a time within the app. Across processes (CLI) this is
+    /// guarded by `SwitchLock` in the engine.
     pub op: Arc<Mutex<()>>,
 }
 
@@ -66,7 +66,7 @@ impl Services {
     }
 }
 
-/// Kondisi terbaru yang ditampilkan UI. Dihitung di thread latar (membaca proses dan file).
+/// The latest state shown by the UI. Computed on a background thread (reads processes and files).
 #[derive(Clone, Debug, Default)]
 pub struct Snapshot {
     pub profiles: Vec<Profile>,
@@ -92,7 +92,7 @@ impl Snapshot {
         }
     }
 
-    /// Kunci perbandingan murah untuk watcher (LiveStatus tidak `PartialEq`).
+    /// Cheap comparison key for the watcher (LiveStatus is not `PartialEq`).
     pub fn same_as(&self, other: &Snapshot) -> bool {
         self.profiles == other.profiles
             && self.load_error == other.load_error

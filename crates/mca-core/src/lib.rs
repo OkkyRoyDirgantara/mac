@@ -1,14 +1,14 @@
-//! `mca-core` — domain, vault, dan switch engine Multi Account Claude.
+//! `mca-core` — the domain, vault, and switch engine of Multi Account Claude.
 //!
-//! Crate ini tidak bergantung pada UI maupun API OS. Semua interaksi dengan
-//! sistem operasi (deteksi Claude, quit, launch, keystore) lewat trait di
-//! [`host`], yang diimplementasikan oleh `mca-platform` dan oleh fake di
-//! [`testutil`] (fitur `test-support`).
+//! This crate depends on neither the UI nor OS APIs. All interaction with the
+//! operating system (detecting Claude, quit, launch, keystore) goes through the traits in
+//! [`host`], implemented by `mca-platform` and by the fakes in
+//! [`testutil`] (feature `test-support`).
 //!
-//! Prinsip (lihat `docs/03-arsitektur.md`):
-//! 1. Data live adalah sumber kebenaran.
-//! 2. Fail-safe: ragu → berhenti sebelum mengubah file Claude.
-//! 3. Token dan cookie dipindahkan sebagai blob opaque, tidak pernah didekripsi.
+//! Principles (see `docs/03-architecture.md`):
+//! 1. Live data is the source of truth.
+//! 2. Fail-safe: when in doubt → stop before modifying Claude's files.
+//! 3. Tokens and cookies are moved as opaque blobs, never decrypted.
 
 pub mod backup;
 pub mod cli;
@@ -42,5 +42,5 @@ pub use model::{
     ProfileStatus,
 };
 
-/// Versi aplikasi (dipakai di ekspor dan doctor).
+/// Application version (used in export and doctor).
 pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -1,4 +1,4 @@
-//! Utilitas file: penulisan atomik, salin dengan fsync, hash.
+//! File utilities: atomic writes, copying with fsync, hashing.
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
-/// Tulis file secara atomik: temp di folder yang sama → fsync → rename → fsync folder.
+/// Write a file atomically: temp in the same folder → fsync → rename → fsync folder.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     let dir = parent_dir(path)?;
     fs::create_dir_all(&dir)?;
@@ -20,7 +20,7 @@ pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
     Ok(())
 }
 
-/// Salin file secara atomik (streaming) ke `dst`.
+/// Copy a file atomically (streaming) to `dst`.
 pub fn copy_atomic(src: &Path, dst: &Path) -> io::Result<u64> {
     let dir = parent_dir(dst)?;
     fs::create_dir_all(&dir)?;
@@ -35,7 +35,7 @@ pub fn copy_atomic(src: &Path, dst: &Path) -> io::Result<u64> {
     Ok(n)
 }
 
-/// Salin folder secara rekursif (file disalin dengan fsync). `dst` dibuat bila belum ada.
+/// Copy a folder recursively (files are copied with fsync). `dst` is created if missing.
 pub fn copy_dir(src: &Path, dst: &Path) -> io::Result<()> {
     fs::create_dir_all(dst)?;
     for entry in fs::read_dir(src)? {
@@ -48,12 +48,12 @@ pub fn copy_dir(src: &Path, dst: &Path) -> io::Result<()> {
         } else if ty.is_file() {
             copy_atomic(&from, &to)?;
         }
-        // symlink & lainnya diabaikan: data dir Claude tidak memakainya.
+        // symlinks & others are ignored: Claude's data dir does not use them.
     }
     Ok(())
 }
 
-/// Ganti isi folder `dst` dengan salinan `src` (hapus dulu yang lama).
+/// Replace the contents of folder `dst` with a copy of `src` (removing the old one first).
 pub fn replace_dir(src: &Path, dst: &Path) -> io::Result<()> {
     remove_dir_if_exists(dst)?;
     copy_dir(src, dst)
@@ -75,7 +75,7 @@ pub fn remove_dir_if_exists(path: &Path) -> io::Result<bool> {
     }
 }
 
-/// SHA-256 isi file (hex).
+/// SHA-256 of the file contents (hex).
 pub fn sha256_file(path: &Path) -> io::Result<String> {
     let mut f = File::open(path)?;
     let mut h = Sha256::new();
@@ -94,7 +94,7 @@ pub fn sha256_bytes(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
-/// Ukuran file; `None` bila tidak ada.
+/// File size; `None` if missing.
 pub fn file_len(path: &Path) -> io::Result<Option<u64>> {
     match fs::metadata(path) {
         Ok(m) => Ok(Some(m.len())),
@@ -103,7 +103,7 @@ pub fn file_len(path: &Path) -> io::Result<Option<u64>> {
     }
 }
 
-/// Gabungkan path relatif bergaya manifest ("Network/Cookies") ke folder dasar.
+/// Join a manifest-style relative path ("Network/Cookies") onto a base folder.
 pub fn join_rel(base: &Path, rel: &str) -> PathBuf {
     let mut p = base.to_path_buf();
     for part in rel.split('/').filter(|s| !s.is_empty()) {
@@ -112,7 +112,7 @@ pub fn join_rel(base: &Path, rel: &str) -> PathBuf {
     p
 }
 
-/// Bandingkan dua path secara longgar (case-insensitive di Windows, separator dinormalisasi).
+/// Compare two paths leniently (case-insensitive on Windows, separators normalized).
 pub fn same_path(a: &Path, b: &Path) -> bool {
     normalize_for_compare(a) == normalize_for_compare(b)
 }
@@ -129,8 +129,8 @@ fn parent_dir(path: &Path) -> io::Result<PathBuf> {
         .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "path tanpa folder induk"))
 }
 
-/// fsync folder agar rename tahan crash (POSIX). Di Windows tidak tersedia; NTFS
-/// men-journal metadata sendiri.
+/// fsync a folder so a rename survives a crash (POSIX). Not available on Windows; NTFS
+/// journals metadata itself.
 pub fn sync_dir(dir: &Path) {
     #[cfg(unix)]
     {
@@ -144,8 +144,8 @@ pub fn sync_dir(dir: &Path) {
     }
 }
 
-/// Batasi izin folder app ke user saat ini (macOS/Linux: 0700). Di Windows,
-/// `%LOCALAPPDATA%` sudah hanya bisa diakses user + SYSTEM + Administrators.
+/// Restrict the app folder's permissions to the current user (macOS/Linux: 0700). On Windows,
+/// `%LOCALAPPDATA%` is already accessible only to the user + SYSTEM + Administrators.
 pub fn restrict_to_user(dir: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
@@ -170,7 +170,7 @@ mod tests {
         write_atomic(&p, b"one").unwrap();
         write_atomic(&p, b"two").unwrap();
         assert_eq!(fs::read(&p).unwrap(), b"two");
-        // tidak ada file temp tersisa
+        // no temp files left behind
         let names: Vec<_> = fs::read_dir(dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name())

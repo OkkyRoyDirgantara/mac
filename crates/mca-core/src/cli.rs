@@ -1,8 +1,8 @@
-//! Akun Claude Code CLI (lihat ADR-0004 dan `docs/03-arsitektur.md` §12).
+//! Claude Code CLI accounts (see ADR-0004 and `docs/03-architecture.md` §12).
 //!
-//! Default: `CLAUDE_CONFIG_DIR` per profil (`~/.claude-profiles/<slug>`). Sesi yang
-//! sedang berjalan tidak terganggu. Opsional: `GlobalSwap` — tukar kredensial global,
-//! hanya bila tidak ada satu pun proses Claude Code.
+//! Default: a per-profile `CLAUDE_CONFIG_DIR` (`~/.claude-profiles/<slug>`). Running
+//! sessions are not disturbed. Optional: `GlobalSwap` — swap the global credentials,
+//! only when there is not a single Claude Code process.
 
 use std::path::{Path, PathBuf};
 
@@ -22,7 +22,7 @@ use crate::settings::Settings;
 pub const ENV_VAR: &str = "CLAUDE_CONFIG_DIR";
 const SECRET_MAGIC: &[u8; 4] = b"MCA1";
 
-/// Nama folder aman dari nama profil ("Kantor Utama" → "kantor-utama").
+/// Safe folder name from a profile name ("Kantor Utama" → "kantor-utama").
 pub fn slugify(name: &str) -> String {
     let mut out = String::new();
     let mut dash = false;
@@ -47,7 +47,7 @@ pub fn profiles_root(settings: &Settings, home: &Path) -> PathBuf {
         .unwrap_or_else(|| home.join(".claude-profiles"))
 }
 
-/// Folder config yang disarankan untuk profil.
+/// Suggested config folder for a profile.
 pub fn suggested_dir(settings: &Settings, home: &Path, profile: &Profile) -> PathBuf {
     profiles_root(settings, home).join(slugify(&profile.name))
 }
@@ -59,7 +59,7 @@ pub struct LinkReport {
     pub note: String,
 }
 
-/// Buat config dir profil dan link item yang dibagi dari `~/.claude`.
+/// Create the profile's config dir and link the shared items from `~/.claude`.
 pub fn setup_config_dir(
     settings: &Settings,
     cli: &dyn CliEnv,
@@ -113,8 +113,8 @@ pub struct LinkHealth {
     pub note: String,
 }
 
-/// Periksa item yang dibagi masih menunjuk ke isi yang sama (hard link bisa putus
-/// bila editor menyimpan lewat rename).
+/// Check that shared items still point to the same contents (a hard link can break
+/// when an editor saves via rename).
 pub fn check_links(settings: &Settings, home: &Path, dir: &Path) -> Vec<LinkHealth> {
     let shared_root = home.join(".claude");
     settings
@@ -144,7 +144,7 @@ pub fn check_links(settings: &Settings, home: &Path, dir: &Path) -> Vec<LinkHeal
         .collect()
 }
 
-/// Env untuk `mca exec`.
+/// Env for `mca exec`.
 pub fn exec_env(profile: &Profile) -> Option<(&'static str, PathBuf)> {
     match &profile.cli {
         CliLink::ConfigDir { dir } => Some((ENV_VAR, dir.clone())),
@@ -180,7 +180,7 @@ impl Shell {
     }
 }
 
-/// Skrip untuk `eval "$(mca env)"`.
+/// Script for `eval "$(mca env)"`.
 pub fn env_script(shell: Shell, dir: Option<&Path>) -> String {
     match (shell, dir) {
         (Shell::Posix, Some(d)) => format!(
@@ -205,7 +205,7 @@ pub fn env_script(shell: Shell, dir: Option<&Path>) -> String {
     }
 }
 
-/// Dipanggil engine pada langkah CliDefault.
+/// Called by the engine at the CliDefault step.
 pub fn apply_on_switch(
     paths: &AppPaths,
     settings: &Settings,
@@ -236,7 +236,7 @@ pub fn apply_on_switch(
     Ok(())
 }
 
-/// Kredensial Claude Code yang disimpan terenkripsi (`cli-secret.bin`).
+/// Claude Code credentials stored encrypted (`cli-secret.bin`).
 #[derive(Serialize, Deserialize, Default)]
 struct CliSecret {
     credentials: Option<String>,
@@ -279,7 +279,8 @@ fn claude_json_path(cli: &dyn CliEnv) -> PathBuf {
     cli.home().join(".claude.json")
 }
 
-/// Patch key `oauthAccount` di `~/.claude.json` dengan read-modify-write + cek hash (retry 3×).
+/// Patch the `oauthAccount` key in `~/.claude.json` via read-modify-write + hash check
+/// (retry 3×).
 fn patch_oauth_account(path: &Path, value: Option<&Value>) -> Result<(), String> {
     for _ in 0..3 {
         let before = std::fs::read(path).unwrap_or_default();
@@ -299,7 +300,7 @@ fn patch_oauth_account(path: &Path, value: Option<&Value>) -> Result<(), String>
         let bytes = serde_json::to_vec_pretty(&doc).map_err(|e| e.to_string())?;
         let now = std::fs::read(path).unwrap_or_default();
         if fsutil::sha256_bytes(&now) != fsutil::sha256_bytes(&before) {
-            continue; // ada penulis lain; ulangi
+            continue; // another writer is active; retry
         }
         return fsutil::write_atomic(path, &bytes).map_err(|e| e.to_string());
     }

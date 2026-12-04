@@ -1,12 +1,13 @@
-//! Mode Launcher, default sejak ADR-0005 (`docs/adr/0005-launcher-sebagai-mode-default.md`).
+//! Launcher mode, the default since ADR-0005 (`docs/adr/0005-launcher-as-default-mode.md`).
 //!
-//! Setiap akun punya folder data Claude sendiri (`instances/<id>`) dan dibuka oleh
-//! aplikasi dengan `--user-data-dir`. File login **tidak pernah** ditukar, sehingga
-//! tidak bergantung pada format penyimpanan login Claude. Akun utama tetap di folder
-//! default (yang dibuka Start menu / Dock).
+//! Every account has its own Claude data folder (`instances/<id>`) and is opened by the
+//! app with `--user-data-dir`. Login files are **never** swapped, so nothing depends on
+//! Claude's login storage format. The main account stays in the default folder (the one
+//! opened from the Start menu / Dock).
 //!
-//! Secara internal profil Launcher adalah profil `ProfileMode::Parallel`; bedanya hanya
-//! opsi `parallel.one_at_a_time`: membuka satu profil menutup Claude milik profil lain.
+//! Internally a Launcher profile is a `ProfileMode::Parallel` profile; the only difference
+//! is the `parallel.one_at_a_time` option: opening one profile closes the other profiles'
+//! Claude.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -22,38 +23,39 @@ use crate::lock::SwitchLock;
 use crate::model::{AccountUuid, CliLink, Profile, ProfileId, ProfileStatus};
 use crate::store::ProfileStore;
 
-/// Instance yang dibiarkan hidup oleh [`Engine::close_others`].
+/// The instance left running by [`Engine::close_others`].
 #[derive(Clone, Copy, Debug)]
 pub enum Keep<'a> {
-    /// Claude utama (folder default).
+    /// The main Claude (default folder).
     Default,
-    /// Instance dengan data dir ini.
+    /// The instance with this data dir.
     Dir(&'a Path),
 }
 
 #[derive(Debug, Default)]
 pub struct OpenOutcome {
-    /// Jumlah instance lain yang ditutup.
+    /// Number of other instances that were closed.
     pub closed: usize,
-    /// Instance profil sudah berjalan (hanya dibawa ke depan).
+    /// The profile's instance was already running (only brought to the front).
     pub already_running: bool,
     pub warnings: Vec<String>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum LauncherLogin {
-    /// Login baru tersimpan di profil.
+    /// The new login was saved to the profile.
     Saved(AccountUuid),
-    /// Akun yang sama sudah punya profil; profil baru dihapus.
+    /// The same account already has a profile; the new profile was deleted.
     Duplicate { existing: String },
 }
 
-/// Nama sementara profil yang menunggu login.
+/// Temporary name of a profile waiting for login.
 pub const NEW_ACCOUNT_NAME: &str = "Akun baru";
 
 impl Engine<'_> {
-    /// Instance Claude yang **bukan** `keep`: instance default dan instance di folder
-    /// profil Launcher. Instance `--user-data-dir` asing (alat lain) tidak disentuh.
+    /// Claude instances that are **not** `keep`: the default instance and instances in
+    /// Launcher profile folders. Foreign `--user-data-dir` instances (other tools) are not
+    /// touched.
     pub fn other_instances(
         &self,
         store: &ProfileStore,
@@ -85,7 +87,7 @@ impl Engine<'_> {
             .collect())
     }
 
-    /// Tutup Claude milik profil lain (tanpa menyentuh file). Mengembalikan jumlahnya.
+    /// Close the other profiles' Claude (without touching files). Returns how many.
     pub fn close_others(
         &self,
         store: &ProfileStore,
@@ -102,7 +104,7 @@ impl Engine<'_> {
         Ok(others.len())
     }
 
-    /// Sebelum switch mode Swap: bila `one_at_a_time`, tutup instance Launcher yang berjalan.
+    /// Before a Swap-mode switch: if `one_at_a_time`, close running Launcher instances.
     pub fn close_launchers_for_swap(
         &self,
         store: &ProfileStore,
@@ -115,9 +117,9 @@ impl Engine<'_> {
         self.close_others(store, Keep::Default, obs)
     }
 
-    /// Buka profil Launcher. Bila `one_at_a_time`, Claude profil lain ditutup dulu.
-    /// Instance yang sudah berjalan dibawa ke depan (Claude meneruskan peluncuran kedua
-    /// ke jendela yang ada).
+    /// Open a Launcher profile. If `one_at_a_time`, the other profiles' Claude is closed first.
+    /// An instance that is already running is brought to the front (Claude forwards the
+    /// second launch to the existing window).
     pub fn open_profile(
         &self,
         store: &mut ProfileStore,
@@ -147,8 +149,8 @@ impl Engine<'_> {
         Ok(out)
     }
 
-    /// Tambah akun mode Launcher: profil baru dengan folder sendiri, lalu Claude dibuka di
-    /// folder itu tanpa login. Lanjutkan dengan [`Engine::wait_for_login_at`] dan
+    /// Add account in Launcher mode: a new profile with its own folder, then Claude is opened
+    /// in that folder without a login. Continue with [`Engine::wait_for_login_at`] and
     /// [`Engine::finish_launcher_login`].
     pub fn add_launcher_account(
         &self,
@@ -174,9 +176,9 @@ impl Engine<'_> {
         Ok(id)
     }
 
-    /// Setelah login terdeteksi di folder profil Launcher: catat akunnya. Bila akun itu
-    /// sudah punya profil lain, instance baru ditutup dan profil barunya dihapus
-    /// (satu akun satu tempat).
+    /// After a login is detected in a Launcher profile folder: record the account. If that
+    /// account already has another profile, the new instance is closed and the new profile
+    /// is deleted (one account, one place).
     pub fn finish_launcher_login(
         &self,
         store: &mut ProfileStore,
@@ -207,7 +209,8 @@ impl Engine<'_> {
         Ok(LauncherLogin::Saved(uuid))
     }
 
-    /// Hapus profil Launcher beserta foldernya (Claude di folder itu ditutup dulu).
+    /// Delete a Launcher profile together with its folder (Claude in that folder is closed
+    /// first).
     pub fn discard_launcher_profile(
         &self,
         store: &mut ProfileStore,
@@ -227,9 +230,9 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// Selaraskan `account_uuid` / status profil Launcher dengan isi foldernya (login atau
-    /// logout yang dilakukan di jendela Claude). Dipanggil berkala oleh aplikasi.
-    /// Mengembalikan `true` bila ada profil yang berubah.
+    /// Sync the `account_uuid` / status of Launcher profiles with their folder contents (logins
+    /// or logouts done in the Claude window). Called periodically by the app.
+    /// Returns `true` if any profile changed.
     pub fn sync_launcher_identities(&self, store: &mut ProfileStore) -> Result<bool, EngineError> {
         let t = self.resolve()?;
         let mut changed = false;
@@ -249,7 +252,7 @@ impl Engine<'_> {
                 (Some(_), _) => ProfileStatus::Ready,
                 (None, _) => ProfileStatus::NeedsLogin,
             };
-            // Logout tidak menghapus akun yang pernah tercatat.
+            // A logout does not erase an account that was recorded before.
             let next_uuid = uuid.clone().or_else(|| p.account_uuid.clone());
             if next_uuid == p.account_uuid && want == p.status {
                 continue;
@@ -281,7 +284,7 @@ impl Engine<'_> {
         Ok(changed)
     }
 
-    /// Satu akun satu tempat: tolak bila akun di `dir` sedang live di folder utama.
+    /// One account, one place: refuse if the account in `dir` is live in the main folder.
     pub(crate) fn ensure_one_place(&self, t: &Target, dir: &Path) -> Result<(), EngineError> {
         let live =
             config::read_effective(&t.data_dir, &t.layout.minimal)?.identity(&t.layout.minimal);
@@ -294,8 +297,8 @@ impl Engine<'_> {
         Ok(())
     }
 
-    /// "Terminal baru memakai akun Claude Code profil aktif" untuk profil Launcher
-    /// (hanya folder config per profil; swap kredensial global khusus mode Swap).
+    /// "New terminals use the active profile's Claude Code account" for Launcher profiles
+    /// (per-profile config folder only; the global credential swap is Swap-mode only).
     fn cli_follow(&self, p: &Profile, warnings: &mut Vec<String>, obs: &dyn Observer) {
         let Some(cli) = self.cli else {
             return;
@@ -315,7 +318,7 @@ impl Engine<'_> {
     }
 }
 
-/// `base`, `base 2`, `base 3`, … yang belum dipakai profil lain.
+/// `base`, `base 2`, `base 3`, … whichever is not yet used by another profile.
 fn unique_name(store: &ProfileStore, base: &str) -> String {
     let taken = |n: &str| store.list().iter().any(|p| p.name == n);
     if !taken(base) {
@@ -327,5 +330,5 @@ fn unique_name(store: &ProfileStore, base: &str) -> String {
         .unwrap_or_else(|| base.to_string())
 }
 
-/// Batas waktu bawaan menunggu login di jendela Claude baru.
+/// Default time limit for waiting for a login in a new Claude window.
 pub const LOGIN_TIMEOUT: Duration = Duration::from_secs(15 * 60);

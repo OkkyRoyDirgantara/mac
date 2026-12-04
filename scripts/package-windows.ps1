@@ -1,17 +1,17 @@
-# Membuat installer Windows di dist\:
-#   MultiAccountClaude_<versi>_x64-setup.exe  (NSIS, per-user, tanpa admin)
+# Builds the Windows installer in dist\:
+#   MultiAccountClaude_<version>_x64-setup.exe  (NSIS, per-user, no admin)
 #   SHA256SUMS.txt
-# Butuh: cargo-packager 0.11.8 (`cargo install cargo-packager --version 0.11.8 --locked`).
-# Dipakai lokal dan oleh .github/workflows/release.yml. Lihat docs/09-rilis.md.
+# Requires: cargo-packager 0.11.8 (`cargo install cargo-packager --version 0.11.8 --locked`).
+# Used locally and by .github/workflows/release.yml. See docs/09-release.md.
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"' |
     Select-Object -First 1).Matches[0].Groups[1].Value
 
-# Membangun mca-app + mca (release) lewat before-packaging-command, lalu NSIS.
+# Builds mca-app + mca (release) via before-packaging-command, then NSIS.
 cargo packager --release -p mca-app
-if ($LASTEXITCODE -ne 0) { throw "cargo packager gagal (exit $LASTEXITCODE)" }
+if ($LASTEXITCODE -ne 0) { throw "cargo packager failed (exit $LASTEXITCODE)" }
 
 $src = "dist\mca-app_${version}_x64-setup.exe"
 $dst = "dist\MultiAccountClaude_${version}_x64-setup.exe"

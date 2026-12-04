@@ -1,7 +1,7 @@
-//! MCP per profil (lihat `docs/03-arsitektur.md` §11).
+//! Per-profile MCP (see `docs/03-architecture.md` §11).
 //!
-//! `claude_desktop_config.json` memuat `mcpServers` **dan** setting lain (preferensi,
-//! setting organisasi). Modul ini hanya pernah menulis key `mcpServers`.
+//! `claude_desktop_config.json` holds `mcpServers` **and** other settings (preferences,
+//! organization settings). This module only ever writes the `mcpServers` key.
 
 use std::path::Path;
 
@@ -36,7 +36,7 @@ fn read_json_object(path: &Path) -> Result<Option<JsonMap>, VaultError> {
     }
 }
 
-/// `mcpServers` live di data dir. `None` bila file atau key tidak ada.
+/// Live `mcpServers` in the data dir. `None` if the file or key is missing.
 pub fn read_live(data_dir: &Path) -> Result<Option<JsonMap>, VaultError> {
     let path = data_dir.join(DESKTOP_CONFIG);
     Ok(read_json_object(&path)?
@@ -44,7 +44,7 @@ pub fn read_live(data_dir: &Path) -> Result<Option<JsonMap>, VaultError> {
         .and_then(|v| v.as_object().cloned()))
 }
 
-/// Tulis `mcpServers` saja (read-modify-write atomik, urutan key lain dipertahankan).
+/// Write only `mcpServers` (atomic read-modify-write, order of other keys preserved).
 pub fn write_live(data_dir: &Path, servers: &JsonMap) -> Result<(), VaultError> {
     let path = data_dir.join(DESKTOP_CONFIG);
     let mut doc = read_json_object(&path)?.unwrap_or_default();
@@ -54,7 +54,7 @@ pub fn write_live(data_dir: &Path, servers: &JsonMap) -> Result<(), VaultError> 
     fsutil::write_atomic(&path, &bytes).map_err(io(&path))
 }
 
-/// Baca file `mcp.json` / `mcp-shared.json` milik app.
+/// Read the app's `mcp.json` / `mcp-shared.json` file.
 pub fn read_store(path: &Path) -> Result<Option<JsonMap>, VaultError> {
     read_json_object(path)
 }
@@ -64,8 +64,9 @@ pub fn write_store(path: &Path, servers: &JsonMap) -> Result<(), VaultError> {
     fsutil::write_atomic(path, &bytes).map_err(io(path))
 }
 
-/// Validasi skema dasar `mcpServers`: objek nama → { command: string, args?: [string], env?: {string} }
-/// atau server remote { url: string }.
+/// Basic schema validation of `mcpServers`: an object
+/// name → { command: string, args?: [string], env?: {string} }
+/// or a remote server { url: string }.
 pub fn validate(value: &Value) -> Result<(), Vec<String>> {
     let mut errs = Vec::new();
     let Some(obj) = value.as_object() else {
@@ -111,7 +112,7 @@ pub fn validate(value: &Value) -> Result<(), Vec<String>> {
     if errs.is_empty() { Ok(()) } else { Err(errs) }
 }
 
-/// Parse teks editor menjadi `mcpServers`. Menerima `{ "mcpServers": {...} }` atau langsung `{...}`.
+/// Parse editor text into `mcpServers`. Accepts `{ "mcpServers": {...} }` or a bare `{...}`.
 pub fn parse_editor_text(text: &str) -> Result<JsonMap, Vec<String>> {
     let v: Value =
         serde_json::from_str(text).map_err(|e| vec![format!("JSON tidak valid: {e}")])?;
@@ -123,7 +124,7 @@ pub fn parse_editor_text(text: &str) -> Result<JsonMap, Vec<String>> {
     Ok(servers.as_object().cloned().unwrap_or_default())
 }
 
-/// File penyimpanan MCP untuk profil sesuai policy.
+/// MCP storage file for the profile, according to its policy.
 pub fn store_path(paths: &AppPaths, profile: &Profile) -> std::path::PathBuf {
     match profile.mcp {
         McpPolicy::PerProfile => paths.profile_mcp(profile.id),
@@ -131,13 +132,13 @@ pub fn store_path(paths: &AppPaths, profile: &Profile) -> std::path::PathBuf {
     }
 }
 
-/// Apakah langkah MCP perlu dijalankan saat switch.
+/// Whether the MCP step needs to run during a switch.
 pub fn switch_needed(owner: Option<&Profile>, target: &Profile) -> bool {
     target.mcp == McpPolicy::PerProfile || owner.is_some_and(|o| o.mcp == McpPolicy::PerProfile)
 }
 
-/// Langkah MCP saat switch: simpan `mcpServers` live ke penyimpanan profil keluar,
-/// lalu pasang milik target (bila ada).
+/// MCP step during a switch: save the live `mcpServers` to the outgoing profile's storage,
+/// then install the target's (if any).
 pub fn switch(
     paths: &AppPaths,
     data_dir: &Path,

@@ -1,13 +1,15 @@
-//! Switch engine mode Swap (lihat `docs/03-arsitektur.md` §8).
+//! Switch engine for Swap mode (see `docs/03-architecture.md` §8).
 //!
-//! Urutan: Preflight → Quit → ConfirmClean → Snapshot → Identify → Capture → Restore
+//! Order: Preflight → Quit → ConfirmClean → Snapshot → Identify → Capture → Restore
 //! → [Mcp] → [CliDefault] → Launch → Verify → Done.
 //!
-//! Invarian utama:
-//! 1. File Claude tidak disentuh selama instance default hidup (dicek ulang sebelum setiap penulisan).
-//! 2. Capture selalu sebelum Restore; hanya capture terbaru yang dipulihkan.
-//! 3. Rollback hanya sebelum Launch. Setelah Claude jalan dengan login baru, engine hanya maju.
-//! 4. Setiap langkah dicatat di write-ahead journal sebelum dijalankan.
+//! Core invariants:
+//! 1. Claude's files are never touched while the default instance is alive (rechecked
+//!    before every write).
+//! 2. Capture always comes before Restore; only the latest capture is restored.
+//! 3. Rollback only before Launch. Once Claude runs with the new login, the engine only
+//!    moves forward.
+//! 4. Every step is recorded in the write-ahead journal before it runs.
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -70,7 +72,7 @@ impl Step {
         }
     }
 
-    /// Langkah yang mengubah file Claude (setelah ini tombol Batal dinonaktifkan).
+    /// Steps that modify Claude's files (after this the Cancel button is disabled).
     pub fn modifies_claude(self) -> bool {
         matches!(self, Step::Restore | Step::Clear | Step::Mcp)
     }
@@ -98,15 +100,15 @@ pub enum QuitDecision {
     Cancel,
 }
 
-/// Penerima progres engine (UI / CLI). Dipanggil dari thread engine.
+/// Receiver of engine progress (UI / CLI). Called from the engine thread.
 pub trait Observer {
     fn step(&self, _step: Step, _detail: &str) {}
     fn warn(&self, _msg: &str) {}
-    /// Claude tidak menutup dalam batas waktu: tunggu, paksa, atau batal.
+    /// Claude did not close within the time limit: wait, force, or cancel.
     fn quit_timed_out(&self) -> QuitDecision {
         QuitDecision::Cancel
     }
-    /// Dicek di antara langkah sebelum file Claude disentuh.
+    /// Checked between steps before Claude's files are touched.
     fn cancelled(&self) -> bool {
         false
     }
@@ -115,7 +117,7 @@ pub trait Observer {
 pub struct NullObserver;
 impl Observer for NullObserver {}
 
-/// Rencana crash-injection untuk tes. Produksi: kosong.
+/// Crash-injection plan for tests. Production: empty.
 #[derive(Clone, Default)]
 pub struct FaultPlan {
     crash_at: Arc<Mutex<Option<String>>>,
@@ -130,7 +132,7 @@ impl FaultPlan {
         }
     }
 
-    /// Semua titik yang dilewati (untuk menyusun matriks crash di tes).
+    /// All points passed (used to build the crash matrix in tests).
     pub fn hits(&self) -> Vec<String> {
         self.hits.lock().expect("lock").clone()
     }
@@ -148,7 +150,7 @@ impl FaultHook for FaultPlan {
     }
 }
 
-/// Instalasi + data dir + layout yang sedang dipakai.
+/// The installation + data dir + layout currently in use.
 #[derive(Clone, Debug)]
 pub struct Target {
     pub install: ClaudeInstall,
@@ -158,15 +160,15 @@ pub struct Target {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum VerifyOutcome {
-    /// Claude menulis `bootSideSessions.accountUuid` = target.
+    /// Claude wrote `bootSideSessions.accountUuid` = target.
     Verified,
-    /// Batas waktu habis tanpa bukti (bukan berarti gagal).
+    /// Time limit ran out without evidence (does not mean it failed).
     Unverified,
-    /// Claude memuat akun lain.
+    /// Claude loaded a different account.
     Mismatch(AccountUuid),
-    /// Claude membuang login (token kemungkinan dicabut).
+    /// Claude dropped the login (the token was likely revoked).
     LoggedOut,
-    /// Claude tidak dibuka (setting `launch_after_switch = false`).
+    /// Claude was not opened (setting `launch_after_switch = false`).
     Skipped,
 }
 
@@ -177,7 +179,7 @@ pub struct SwitchOutcome {
     pub to: ProfileId,
     pub verify: VerifyOutcome,
     pub warnings: Vec<String>,
-    /// Target sudah aktif; tidak ada file yang diubah.
+    /// Target was already active; no files were changed.
     pub noop: bool,
 }
 
@@ -197,7 +199,7 @@ pub enum RecoveryOutcome {
     Completed(VerifyOutcome),
 }
 
-/// Ringkasan kondisi live untuk UI (tidak pernah gagal; error jadi teks).
+/// Summary of the live state for the UI (never fails; errors become text).
 #[derive(Clone, Debug, Default)]
 pub struct LiveStatus {
     pub install: Option<ClaudeInstall>,
@@ -222,20 +224,20 @@ pub struct Engine<'a> {
     pub secrets: Option<&'a dyn SecretStore>,
     pub platform: Platform,
     pub faults: FaultPlan,
-    /// Interval polling (quit, verify, tunggu login).
+    /// Polling interval (quit, verify, waiting for login).
     pub poll: Duration,
 }
 
-/// Status internal satu run, untuk cleanup saat error.
+/// Internal state of one run, for cleanup on error.
 #[derive(Default)]
 struct Run {
     journal: Option<Journal>,
     target: Option<Target>,
     snapshot: Option<PathBuf>,
     owner: Option<ProfileId>,
-    /// File Claude mungkin setengah ditulis → rollback bila gagal.
+    /// Claude's files may be half-written → roll back on failure.
     rollback_needed: bool,
-    /// Restore selesai: file Claude konsisten dengan target.
+    /// Restore finished: Claude's files are consistent with the target.
     restored: bool,
     to: Option<ProfileId>,
 }
@@ -268,7 +270,7 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------------ resolve & guard
 
-    /// Deteksi ulang instalasi dan pilih data dir + layout.
+    /// Re-detect the installation and pick the data dir + layout.
     pub fn resolve(&self) -> Result<Target, EngineError> {
         let installs = self.host.detect()?;
         let install = installs.into_iter().next().ok_or(GuardError::NoInstall)?;
@@ -290,7 +292,7 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Compatibility guard (§17): versi dalam rentang, data dir ada, config terbaca.
+    /// Compatibility guard (§17): version within range, data dir exists, config readable.
     pub fn guard(&self, t: &Target) -> Result<(), GuardError> {
         if !t.data_dir.is_dir() {
             return Err(GuardError::NoDataDir(t.data_dir.clone()));
@@ -314,7 +316,7 @@ impl<'a> Engine<'a> {
     }
 
     fn is_default_instance(&self, i: &ClaudeInstance, t: &Target) -> bool {
-        // Fail-safe: instance tanpa --user-data-dir selalu dianggap default.
+        // Fail-safe: an instance without --user-data-dir is always treated as default.
         match &i.data_dir {
             None => true,
             Some(d) => {
@@ -345,7 +347,7 @@ impl<'a> Engine<'a> {
         match self.keys.fingerprint(data_dir) {
             Ok(f) => f,
             Err(e) => {
-                tracing::warn!("fingerprint kunci tidak terbaca: {e}");
+                tracing::warn!("key fingerprint unreadable: {e}");
                 None
             }
         }
@@ -402,7 +404,7 @@ impl<'a> Engine<'a> {
         Ok(journal::read(&self.paths.switch_journal())?.and_then(|e| journal::analyze(&e)))
     }
 
-    // ------------------------------------------------------------------ helper langkah
+    // ------------------------------------------------------------------ step helpers
 
     fn begin_step(
         &self,
@@ -435,7 +437,7 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Langkah Quit. Mengembalikan waktu mulai quit (ms) bila ada instance yang ditutup.
+    /// Quit step. Returns the quit start time (ms) if any instance was closed.
     fn quit_default(&self, t: &Target, obs: &dyn Observer) -> Result<Option<i64>, EngineError> {
         let insts = self.default_instances(t)?;
         if insts.is_empty() {
@@ -447,7 +449,7 @@ impl<'a> Engine<'a> {
         Ok(Some(started))
     }
 
-    /// `None` = instance default; `Some(dir)` = instance dengan `--user-data-dir` lain.
+    /// `None` = default instance; `Some(dir)` = instance with a different `--user-data-dir`.
     fn instance_key(&self, i: &ClaudeInstance, t: &Target) -> Option<PathBuf> {
         if self.is_default_instance(i, t) {
             None
@@ -456,8 +458,8 @@ impl<'a> Engine<'a> {
         }
     }
 
-    /// Tutup instance dengan sopan (keputusan saat timeout lewat `obs`), lalu tunggu
-    /// sampai semua prosesnya keluar.
+    /// Close instances gracefully (the decision on timeout goes through `obs`), then wait
+    /// until all their processes have exited.
     pub(crate) fn quit_instances(
         &self,
         t: &Target,
@@ -481,7 +483,7 @@ impl<'a> Engine<'a> {
                 }
             }
         }
-        // Tunggu seluruh proses keluar (dicocokkan per data dir, bukan PID).
+        // Wait for all processes to exit (matched per data dir, not PID).
         let keys: Vec<Option<PathBuf>> = insts.iter().map(|i| self.instance_key(i, t)).collect();
         let same = |a: &Option<PathBuf>, b: &Option<PathBuf>| match (a, b) {
             (None, None) => true,
@@ -503,7 +505,7 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
-    /// Langkah ConfirmClean.
+    /// ConfirmClean step.
     fn confirm_clean(&self, t: &Target, quit_started: Option<i64>) -> Result<(), EngineError> {
         self.ensure_not_running(t)?;
         let eff = config::read_effective(&t.data_dir, &t.layout.minimal)?;
@@ -558,7 +560,7 @@ impl<'a> Engine<'a> {
         self.end_step(run, Step::Snapshot)
     }
 
-    /// Identify + Capture. Mengembalikan pemilik akun live (bila ada).
+    /// Identify + Capture. Returns the owner of the live account (if any).
     fn identify_and_capture(
         &self,
         store: &mut ProfileStore,
@@ -646,7 +648,7 @@ impl<'a> Engine<'a> {
     }
 
     fn launch_default(&self, t: &Target) -> Result<(), EngineError> {
-        // Path exe bisa berubah setelah update: detect ulang.
+        // The exe path may change after an update: detect again.
         let installs = self.host.detect()?;
         let install = installs
             .iter()
@@ -659,7 +661,7 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
-    /// Tunggu bukti tulisan Claude sendiri (bukan `lastKnownAccountUuid` yang kita tulis).
+    /// Wait for evidence written by Claude itself (not the `lastKnownAccountUuid` we wrote).
     pub fn verify(
         &self,
         t: &Target,
@@ -695,7 +697,7 @@ impl<'a> Engine<'a> {
 
     // ------------------------------------------------------------------ switch
 
-    /// Switch akun Claude Desktop (mode Swap) ke profil `to`.
+    /// Switch the Claude Desktop account (Swap mode) to profile `to`.
     pub fn switch_to(
         &self,
         store: &mut ProfileStore,
@@ -747,7 +749,7 @@ impl<'a> Engine<'a> {
         let mut warnings = Vec::new();
 
         if live.is_some() && live == target.account_uuid {
-            // Target sudah aktif: cukup pastikan Claude terbuka.
+            // Target already active: just make sure Claude is open.
             if self.settings.launch_after_switch && self.default_instances(&t)?.is_empty() {
                 obs.step(Step::Launch, "");
                 self.launch_default(&t)?;
@@ -794,7 +796,7 @@ impl<'a> Engine<'a> {
         let owner = self.identify_and_capture(store, run, &t, fp.as_ref(), &mut warnings, obs)?;
         self.check_cancel(obs)?;
 
-        // 6. Restore — mulai dari sini file Claude berubah.
+        // 6. Restore — from here on Claude's files change.
         self.ensure_not_running(&t)?;
         run.rollback_needed = true;
         self.begin_step(run, Step::Restore, None, obs)?;
@@ -814,10 +816,10 @@ impl<'a> Engine<'a> {
         run.restored = true;
         let written = config::live_digest(&t.data_dir, &t.layout.minimal);
 
-        // 8. CliDefault (gagal = peringatan saja)
+        // 8. CliDefault (failure = warning only)
         self.cli_default(run, owner.as_ref(), &target, &mut warnings, obs)?;
 
-        // 9. Launch — tidak ada rollback setelah ini.
+        // 9. Launch — no rollback after this.
         let mut verify = VerifyOutcome::Skipped;
         if self.settings.launch_after_switch {
             self.begin_step(run, Step::Launch, None, obs)?;
@@ -912,7 +914,7 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
-    /// Cleanup setelah error (bukan crash): rollback bila file Claude setengah ditulis.
+    /// Cleanup after an error (not a crash): roll back if Claude's files are half-written.
     fn cleanup_after_error(
         &self,
         store: &mut ProfileStore,
@@ -935,7 +937,7 @@ impl<'a> Engine<'a> {
                     }
                     EngineError::RolledBack(Box::new(err))
                 }
-                // Journal dibiarkan: pemulihan akan mencoba lagi.
+                // Journal is left in place: recovery will try again.
                 Err(e) => EngineError::Other(format!(
                     "{err}; rollback juga gagal: {e}. Jalankan `mca recover`"
                 )),
@@ -953,10 +955,10 @@ impl<'a> Engine<'a> {
         }
     }
 
-    // ------------------------------------------------------------------ tambah akun
+    // ------------------------------------------------------------------ add account
 
-    /// Tambah akun (§9): capture akun aktif → kosongkan login (bukan Sign out) → buka Claude.
-    /// Setelah ini panggil [`Engine::wait_for_login`] lalu [`Engine::register_login`].
+    /// Add account (§9): capture the active account → clear the login (not Sign out) → open
+    /// Claude. Afterwards call [`Engine::wait_for_login`], then [`Engine::register_login`].
     pub fn add_account(
         &self,
         store: &mut ProfileStore,
@@ -1017,7 +1019,7 @@ impl<'a> Engine<'a> {
         })
     }
 
-    /// Tunggu sampai Claude memuat akun baru (UUID live muncul dan berbeda dari `previous`).
+    /// Wait until Claude loads a new account (a live UUID appears and differs from `previous`).
     pub fn wait_for_login(
         &self,
         previous: Option<&AccountUuid>,
@@ -1028,7 +1030,7 @@ impl<'a> Engine<'a> {
         self.wait_for_login_at(&t.data_dir, previous, timeout, cancel)
     }
 
-    /// Seperti [`Engine::wait_for_login`], untuk data dir tertentu (profil Launcher).
+    /// Like [`Engine::wait_for_login`], for a specific data dir (Launcher profile).
     pub fn wait_for_login_at(
         &self,
         data_dir: &Path,
@@ -1050,7 +1052,7 @@ impl<'a> Engine<'a> {
         Ok(None)
     }
 
-    /// Simpan akun yang baru login sebagai profil (atau aktifkan profil yang sudah ada).
+    /// Save the newly logged-in account as a profile (or activate an existing profile).
     pub fn register_login(
         &self,
         store: &mut ProfileStore,
@@ -1078,8 +1080,8 @@ impl<'a> Engine<'a> {
         Ok(id)
     }
 
-    /// Onboarding: simpan akun yang sedang login di Claude sebagai profil. Bila Claude
-    /// tertutup, login langsung di-capture; kalau tidak, capture terjadi saat switch berikutnya.
+    /// Onboarding: save the account currently logged in to Claude as a profile. If Claude
+    /// is closed, the login is captured immediately; otherwise capture happens on the next switch.
     pub fn adopt_live(
         &self,
         store: &mut ProfileStore,
@@ -1132,9 +1134,9 @@ impl<'a> Engine<'a> {
         Ok(id)
     }
 
-    // ------------------------------------------------------------------ pemulihan
+    // ------------------------------------------------------------------ recovery
 
-    /// Pulihkan switch yang terputus (§8.7).
+    /// Recover an interrupted switch (§8.7).
     pub fn recover(
         &self,
         store: &mut ProfileStore,
@@ -1149,7 +1151,7 @@ impl<'a> Engine<'a> {
             return Ok(RecoveryOutcome::Nothing);
         };
         let Some(pending) = journal::analyze(&entries) else {
-            // Journal tanpa Begin: belum ada yang terjadi.
+            // Journal without Begin: nothing has happened yet.
             fsutil::remove_file_if_exists(&path)?;
             return Ok(RecoveryOutcome::Discarded);
         };
@@ -1164,7 +1166,7 @@ impl<'a> Engine<'a> {
                 Ok(RecoveryOutcome::Discarded)
             }
             RecoveryPlan::Rollback => {
-                // Jangan menulis selama Claude hidup.
+                // Never write while Claude is alive.
                 if let Ok(t) = self.resolve()
                     && !self.default_instances(&t)?.is_empty()
                 {
@@ -1200,7 +1202,7 @@ impl<'a> Engine<'a> {
                     if let Some(expected) = target.as_ref().and_then(|p| p.account_uuid.clone()) {
                         obs.step(Step::Verify, "");
                         verify = if launched_before {
-                            // Claude mungkin sudah menulis bukti sebelum crash: cek tanpa syarat digest.
+                            // Claude may have written evidence before the crash: check ignoring the digest.
                             self.verify(&t, &expected, "")
                         } else {
                             self.verify(&t, &expected, &written)
@@ -1217,7 +1219,7 @@ impl<'a> Engine<'a> {
     }
 }
 
-/// Flag batal yang bisa dibagi antar thread.
+/// Cancel flag that can be shared across threads.
 #[derive(Clone, Default)]
 pub struct CancelFlag(pub Arc<AtomicBool>);
 

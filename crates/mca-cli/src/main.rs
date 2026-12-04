@@ -1,7 +1,7 @@
-//! `mca` — CLI headless Multi Account Claude.
+//! `mca` — the headless Multi Account Claude CLI.
 //!
-//! Bila aplikasi GUI berjalan, `mca switch` meneruskan perintah lewat IPC supaya
-//! hanya ada satu engine. Kalau tidak, engine dijalankan langsung di proses ini.
+//! If the GUI app is running, `mca switch` forwards the command over IPC so that there
+//! is only one engine. Otherwise the engine runs directly in this process.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::PathBuf;
@@ -29,7 +29,7 @@ use mca_core::{Profile, mcp};
 #[command(
     name = "mca",
     version,
-    about = "Multi Account Claude — pindah akun Claude Desktop & Claude Code dengan cepat"
+    about = "Multi Account Claude — quickly switch Claude Desktop & Claude Code accounts"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -38,50 +38,50 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Daftar profil
+    /// List profiles
     List {
         #[arg(long)]
         json: bool,
     },
-    /// Akun yang aktif dan kondisi Claude
+    /// Active account and Claude's state
     Status {
         #[arg(long)]
         json: bool,
     },
-    /// Simpan akun yang sedang login di Claude sebagai profil (onboarding)
+    /// Save the account currently logged in to Claude as a profile (onboarding)
     Save {
         name: String,
         #[arg(long)]
         color: Option<String>,
     },
-    /// Buka / pindah ke profil (nama, nomor urut, atau awalan id). Profil folder sendiri
-    /// dibuka dengan foldernya; profil folder utama ditukar login-nya.
+    /// Open / switch to a profile (name, list number, or id prefix). Own-folder profiles
+    /// are opened with their folder; main-folder profiles get a login swap.
     Switch {
         profile: String,
-        /// Paksa tutup Claude bila tidak menutup dalam batas waktu
+        /// Force-close Claude if it does not close within the time limit
         #[arg(long)]
         force_kill: bool,
-        /// Jalankan engine di proses ini walau aplikasi GUI berjalan
+        /// Run the engine in this process even if the GUI app is running
         #[arg(long)]
         direct: bool,
     },
-    /// Tambah akun. Default (Launcher): folder Claude baru lalu login di jendela itu.
-    /// `--mode swap`: simpan akun aktif, kosongkan login (bukan Sign out), tunggu login baru
+    /// Add an account. Default (Launcher): a new Claude folder, then log in in that window.
+    /// `--mode swap`: save the active account, clear the login (not Sign out), wait for a new login
     Add {
         #[arg(long)]
         name: Option<String>,
         #[arg(long)]
         color: Option<String>,
-        /// Timpa `new_account_mode` di settings.toml
+        /// Override `new_account_mode` in settings.toml
         #[arg(long, value_enum)]
         mode: Option<ModeArg>,
-        /// Batas waktu menunggu login (detik)
+        /// Time limit for waiting for a login (seconds)
         #[arg(long, default_value_t = 600)]
         timeout: u64,
     },
-    /// Ubah nama profil
+    /// Rename a profile
     Rename { profile: String, name: String },
-    /// Ubah atribut profil
+    /// Change profile attributes
     Set {
         profile: String,
         #[arg(long)]
@@ -90,109 +90,109 @@ enum Cmd {
         email: Option<String>,
         #[arg(long, value_enum)]
         mcp: Option<McpArg>,
-        /// Hotkey langsung ke profil, mis. "ctrl-alt-2" (kosong untuk menghapus)
+        /// Direct hotkey for the profile, e.g. "ctrl-alt-2" (empty to remove)
         #[arg(long)]
         hotkey: Option<String>,
-        /// Pindahkan ke urutan ke-N (1-based)
+        /// Move to position N (1-based)
         #[arg(long)]
         position: Option<usize>,
     },
-    /// Hapus profil beserta login tersimpannya
+    /// Delete a profile along with its saved login
     Delete {
         profile: String,
         #[arg(long)]
         yes: bool,
     },
-    /// Jalankan perintah dengan akun Claude Code profil (CLAUDE_CONFIG_DIR)
+    /// Run a command with the profile's Claude Code account (CLAUDE_CONFIG_DIR)
     Exec {
         profile: String,
         #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
         command: Vec<String>,
     },
-    /// Cetak skrip env untuk shell, mis. `eval "$(mca env)"`
+    /// Print an env script for the shell, e.g. `eval "$(mca env)"`
     Env {
-        /// Profil; kosong = akun default terminal baru
+        /// Profile; empty = the default account for new terminals
         profile: Option<String>,
         #[arg(long)]
         shell: Option<String>,
     },
-    /// Akun Claude Code per profil
+    /// Per-profile Claude Code account
     #[command(subcommand)]
     Code(CodeCmd),
-    /// Server MCP per profil
+    /// Per-profile MCP servers
     #[command(subcommand)]
     Mcp(McpCmd),
-    /// Profil dengan folder Claude sendiri (mode Launcher; dulu "parallel")
+    /// Profiles with their own Claude folder (Launcher mode; formerly "parallel")
     #[command(subcommand, alias = "parallel")]
     Launcher(ParallelCmd),
-    /// Ekspor profil terenkripsi (.mcaprofile). Passphrase dari prompt atau env MCA_PASSPHRASE
+    /// Export an encrypted profile (.mcaprofile). Passphrase from a prompt or env MCA_PASSPHRASE
     Export {
         profile: String,
         #[arg(short, long)]
         output: PathBuf,
-        /// Hanya metadata (nama, warna, MCP), tanpa login
+        /// Metadata only (name, color, MCP), without the login
         #[arg(long)]
         no_vault: bool,
     },
-    /// Impor profil dari .mcaprofile
+    /// Import a profile from a .mcaprofile file
     Import {
         file: PathBuf,
-        /// Ganti profil yang sudah memiliki akun sama
+        /// Replace a profile that already has the same account
         #[arg(long)]
         replace: bool,
     },
-    /// Diagnostik (aman dibagikan: tanpa secret)
+    /// Diagnostics (safe to share: no secrets)
     Doctor {
         #[arg(long)]
         json: bool,
     },
-    /// Pulihkan switch yang terputus
+    /// Recover an interrupted switch
     Recover,
-    /// Daftar cadangan pra-switch
+    /// List pre-switch backups
     Backups,
-    /// Lokasi folder aplikasi
+    /// App folder locations
     Paths,
 }
 
 #[derive(Subcommand)]
 enum CodeCmd {
-    /// Buat folder config Claude Code untuk profil dan bagikan item dari ~/.claude
+    /// Create a Claude Code config folder for the profile and share items from ~/.claude
     Setup {
         profile: String,
         #[arg(long)]
         dir: Option<PathBuf>,
     },
-    /// Lepas profil dari folder config sendiri (kembali ke ~/.claude)
+    /// Detach the profile from its own config folder (back to ~/.claude)
     Unlink { profile: String },
-    /// Tukar kredensial global ~/.claude saat switch (hanya bila tidak ada sesi Claude Code)
+    /// Swap the global ~/.claude credentials on switch (only when no Claude Code session runs)
     GlobalSwap { profile: String },
-    /// Periksa link item yang dibagi
+    /// Check the links of shared items
     Check { profile: String },
 }
 
 #[derive(Subcommand)]
 enum McpCmd {
-    /// Tampilkan mcpServers profil
+    /// Show the profile's mcpServers
     Show { profile: String },
-    /// Pasang mcpServers dari file JSON (objek nama → server)
+    /// Set mcpServers from a JSON file (object of name → server)
     Set { profile: String, file: PathBuf },
 }
 
 #[derive(Subcommand)]
 enum ParallelCmd {
-    /// Pindahkan profil folder utama ke folder sendiri (login dipindah, bukan disalin)
+    /// Move a main-folder profile to its own folder (the login is moved, not copied)
     Enable { profile: String },
-    /// Pindahkan profil kembali ke folder utama (Swap)
+    /// Move a profile back to the main folder (Swap)
     Disable {
         profile: String,
         #[arg(long)]
         remove_dir: bool,
     },
-    /// Buat profil folder sendiri yang kosong lalu buka (login di jendela baru)
+    /// Create an empty own-folder profile and open it (log in in the new window)
     New { name: String },
-    /// Buka Claude profil (sama dengan `mca switch`)
+    /// Open the profile's Claude (same as `mca switch`)
     Launch { profile: String },
-    /// Tutup Claude profil
+    /// Close the profile's Claude
     Quit { profile: String },
 }
 
@@ -249,8 +249,8 @@ impl Ctx {
     }
 }
 
-/// Sama dengan aturan GUI: Claude profil sedang berjalan; bila tidak ada Claude yang
-/// berjalan, akun di folder utama dianggap aktif.
+/// Same rule as the GUI: the profile's Claude is running; if no Claude is running,
+/// the account in the main folder counts as active.
 fn is_active(s: &LiveStatus, id: ProfileId) -> bool {
     if s.parallel_running.contains(&id) {
         return true;
@@ -259,7 +259,7 @@ fn is_active(s: &LiveStatus, id: ProfileId) -> bool {
     s.active_profile == Some(id) && (s.running || !any)
 }
 
-/// Nama profil dari argumen, prompt (terminal), atau `fallback`.
+/// Profile name from the argument, a prompt (terminal), or `fallback`.
 fn ask_name(given: Option<String>, uuid: &AccountUuid, fallback: String) -> Result<String> {
     if let Some(n) = given {
         return Ok(n);
@@ -275,7 +275,7 @@ fn ask_name(given: Option<String>, uuid: &AccountUuid, fallback: String) -> Resu
     Ok(if l.is_empty() { fallback } else { l })
 }
 
-/// `mca add` mode Launcher: folder Claude baru, login di jendela itu.
+/// `mca add` in Launcher mode: a new Claude folder, with the login done in that window.
 fn add_launcher(
     engine: &Engine<'_>,
     ctx: &Ctx,
@@ -329,7 +329,8 @@ fn add_launcher(
     }
 }
 
-/// `mca add --mode swap`: simpan akun aktif, kosongkan login di folder utama, tunggu login baru.
+/// `mca add --mode swap`: save the active account, clear the login in the main folder, wait for
+/// a new login.
 fn add_swap(
     engine: &Engine<'_>,
     ctx: &Ctx,
@@ -391,7 +392,7 @@ fn parse_color(s: Option<&str>) -> Result<Option<ProfileColor>> {
         .transpose()
 }
 
-/// Progres ke stderr; keputusan quit timeout lewat prompt.
+/// Progress to stderr; the quit-timeout decision via a prompt.
 struct CliObserver {
     force_kill: bool,
 }
@@ -853,7 +854,8 @@ fn run(cli: Cli) -> Result<ExitCode> {
                         store.update(p.id, |x| x.mcp = McpPolicy::PerProfile)?;
                     }
                     mcp::write_store(&ctx.paths.profile_mcp(p.id), &servers)?;
-                    // Profil aktif / paralel: tulis juga ke data dir live (Claude perlu dibuka ulang).
+                    // Active / parallel profile: also write to the live data dir (Claude must be
+                    // reopened).
                     let s = engine.status(&store);
                     if let Some(dir) = p.parallel_dir() {
                         mcp::write_live(dir, &servers)?;

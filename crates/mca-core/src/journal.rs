@@ -1,6 +1,6 @@
-//! Write-ahead journal switch (`state/switch-journal.jsonl`), lihat `docs/03-arsitektur.md` §8.7.
+//! Switch write-ahead journal (`state/switch-journal.jsonl`), see `docs/03-architecture.md` §8.7.
 //!
-//! Setiap baris di-fsync **sebelum** aksinya dijalankan (`intent`), lalu ditandai `done`.
+//! Every line is fsynced **before** its action runs (`intent`), then marked `done`.
 
 use std::fs::{File, OpenOptions};
 use std::io::Write;
@@ -49,14 +49,14 @@ pub enum Entry {
     },
 }
 
-/// Journal yang sedang ditulis.
+/// The journal currently being written.
 pub struct Journal {
     path: PathBuf,
     file: File,
 }
 
 impl Journal {
-    /// Buat journal baru. Gagal bila journal lain masih ada (switch tertunda).
+    /// Create a new journal. Fails if another journal still exists (pending switch).
     pub fn create(path: &Path, begin: Entry) -> Result<Self, EngineError> {
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -81,7 +81,7 @@ impl Journal {
         Ok(j)
     }
 
-    /// Buka journal yang ada untuk dilanjutkan (pemulihan).
+    /// Open an existing journal to continue it (recovery).
     pub fn open_existing(path: &Path) -> Result<Self, EngineError> {
         let file = OpenOptions::new()
             .append(true)
@@ -117,7 +117,7 @@ impl Journal {
         })
     }
 
-    /// Selesai: hapus journal.
+    /// Finished: delete the journal.
     pub fn finish(self) -> Result<(), EngineError> {
         let Journal { path, file } = self;
         drop(file);
@@ -126,7 +126,7 @@ impl Journal {
     }
 }
 
-/// Baca journal; baris terakhir yang terpotong (crash saat append) diabaikan.
+/// Read the journal; a truncated last line (crash during append) is ignored.
 pub fn read(path: &Path) -> Result<Option<Vec<Entry>>, EngineError> {
     let text = match std::fs::read_to_string(path) {
         Ok(t) => t,
@@ -137,13 +137,13 @@ pub fn read(path: &Path) -> Result<Option<Vec<Entry>>, EngineError> {
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         match serde_json::from_str::<Entry>(line) {
             Ok(e) => entries.push(e),
-            Err(e) => tracing::warn!("baris journal diabaikan: {e}"),
+            Err(e) => tracing::warn!("journal line ignored: {e}"),
         }
     }
     Ok(Some(entries))
 }
 
-/// Ringkasan journal untuk pemulihan.
+/// Journal summary for recovery.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pending {
     pub switch_id: String,
@@ -159,11 +159,11 @@ pub struct Pending {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecoveryPlan {
-    /// File Claude belum disentuh: buang journal.
+    /// Claude's files not touched yet: discard the journal.
     Discard,
-    /// Penulisan ke file Claude terputus: kembalikan snapshot.
+    /// Writing to Claude's files was interrupted: restore the snapshot.
     Rollback,
-    /// File Claude sudah konsisten dengan target: lanjutkan Launch/Verify.
+    /// Claude's files are already consistent with the target: continue with Launch/Verify.
     Forward,
 }
 
@@ -284,7 +284,7 @@ mod tests {
         let mut j = Journal::create(&p, begin()).unwrap();
         j.step(Step::Snapshot, Phase::Intent, None).unwrap();
         drop(j);
-        // simulasi crash saat append: baris terakhir terpotong
+        // simulate a crash during append: last line truncated
         let mut f = OpenOptions::new().append(true).open(&p).unwrap();
         f.write_all(b"{\"kind\":\"step\",\"st").unwrap();
         let entries = read(&p).unwrap().unwrap();

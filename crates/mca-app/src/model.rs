@@ -1,8 +1,8 @@
-//! State aplikasi (`AppModel`) dan operasi engine.
+//! App state (`AppModel`) and engine operations.
 //!
-//! Semua operasi yang menyentuh Claude berjalan di thread terpisah. Thread itu
-//! melapor ke UI lewat `UiEvent` (async-channel), dan event loop di main thread
-//! meneruskannya ke `AppModel::handle`.
+//! Every operation that touches Claude runs on a separate thread. That thread
+//! reports to the UI via `UiEvent` (async-channel), and the event loop on the main
+//! thread forwards it to `AppModel::handle`.
 
 use std::panic::AssertUnwindSafe;
 use std::path::PathBuf;
@@ -23,7 +23,7 @@ use mca_core::{
 
 use crate::services::{Services, Snapshot};
 
-/// Wadah `Services` yang bisa diganti (settings berubah) dan dibaca dari thread lain.
+/// A `Services` holder that can be replaced (settings changed) and read from other threads.
 #[derive(Clone)]
 pub struct SvcCell(Arc<RwLock<Arc<Services>>>);
 
@@ -39,7 +39,7 @@ impl SvcCell {
     }
 }
 
-/// Pesan ke main thread (dari tray, hotkey, IPC, watcher, dan thread operasi).
+/// Messages to the main thread (from the tray, hotkeys, IPC, the watcher, and operation threads).
 pub enum UiEvent {
     ShowMain,
     QuickSwitcher,
@@ -73,15 +73,15 @@ pub enum UiEvent {
     },
     LoginDetected {
         uuid: AccountUuid,
-        /// Profil Launcher yang sudah dibuat untuk login ini (mode Swap: `None`).
+        /// The Launcher profile already created for this login (Swap mode: `None`).
         profile: Option<ProfileId>,
     },
     LoginMissing {
         previous: Option<ProfileId>,
-        /// Profil Launcher yang tetap ada dengan status perlu login.
+        /// The Launcher profile that remains with the needs login status.
         pending: Option<ProfileId>,
     },
-    /// Alur tambah akun selesai tanpa perlu tindakan lagi.
+    /// The add account flow finished with no further action needed.
     AddEnded,
     Doctor(String),
     Select(ProfileId),
@@ -93,7 +93,7 @@ pub enum OpOutcome {
     Ok(String),
     Warn(String),
     Err(String),
-    /// Selesai tanpa pesan (mis. alur yang lanjut di UI).
+    /// Finished without a message (e.g. a flow that continues in the UI).
     Silent,
 }
 
@@ -105,7 +105,7 @@ pub enum ToastKind {
     Error,
 }
 
-/// Event untuk view (notifikasi, pilih profil, laporan diagnostik).
+/// Events for the view (notifications, profile selection, diagnostic report).
 pub enum AppEvent {
     Toast(ToastKind, String),
     Select(ProfileId),
@@ -127,15 +127,15 @@ pub struct BusyOp {
     pub warnings: Vec<String>,
     pub cancel: CancelFlag,
     pub cancel_requested: bool,
-    /// Tambah akun: Claude sudah dibuka tanpa login, menunggu pengguna login.
+    /// Add account: Claude has been opened without a login, waiting for the user to log in.
     pub waiting_login: bool,
-    /// Akun yang sedang dikerjakan (progres ditampilkan di barisnya).
+    /// The account being worked on (progress is shown in its row).
     pub target: Option<ProfileId>,
     ipc: Option<Sender<Response>>,
 }
 
 impl BusyOp {
-    /// Batal hanya bermakna sebelum file Claude diubah (dan selama menunggu login).
+    /// Cancel is only meaningful before Claude's files are modified (and while waiting for login).
     pub fn can_cancel(&self) -> bool {
         match self.kind {
             OpKind::Switch | OpKind::Add => {
@@ -147,14 +147,14 @@ impl BusyOp {
 }
 
 pub enum AddFlow {
-    /// Claude dibuka tanpa login; menunggu pengguna login.
+    /// Claude was opened without a login; waiting for the user to log in.
     Waiting { launcher: bool },
-    /// Login baru terdeteksi; minta nama profil.
+    /// A new login was detected; ask for the profile name.
     Detected {
         uuid: AccountUuid,
         profile: Option<ProfileId>,
     },
-    /// Tidak ada login baru (batal / batas waktu).
+    /// No new login (cancelled / timed out).
     Missing {
         previous: Option<ProfileId>,
         pending: Option<ProfileId>,
@@ -170,14 +170,14 @@ pub struct AppModel {
     pub add: Option<AddFlow>,
     pub quit_prompt: Option<Sender<QuitDecision>>,
     pub relaunch_suggest: Vec<ProfileId>,
-    /// Pesan terakhir (juga dikirim sebagai notifikasi bila jendela terbuka).
+    /// The last message (also sent as a notification when the window is open).
     pub last_message: Option<(ToastKind, String)>,
     next_op: u64,
 }
 
 impl EventEmitter<AppEvent> for AppModel {}
 
-/// Observer engine yang meneruskan progres ke main thread.
+/// Engine observer that forwards progress to the main thread.
 pub struct UiObserver {
     op: u64,
     tx: Sender<UiEvent>,
@@ -261,7 +261,7 @@ impl AppModel {
         cx.notify();
     }
 
-    /// Hitung ulang snapshot di thread latar.
+    /// Recomputes the snapshot on a background thread.
     pub fn refresh(&self) {
         let svc = self.svc();
         let tx = self.tx.clone();
@@ -341,8 +341,8 @@ impl AppModel {
         true
     }
 
-    /// Ubahan kecil di store (nama, warna, …) langsung di main thread.
-    /// Ditolak selama operasi engine berjalan supaya tidak saling menimpa.
+    /// Small store edits (name, color, …) directly on the main thread.
+    /// Rejected while an engine operation is running so they don't overwrite each other.
     fn edit_store(
         &mut self,
         cx: &mut Context<Self>,
@@ -468,7 +468,7 @@ impl AppModel {
             UiEvent::Switch(id) => self.activate(id, None, cx),
             UiEvent::SwitchFromIpc { profile, reply } => self.activate(profile, Some(reply), cx),
             UiEvent::Reload => {
-                // Settings bisa diubah CLI / editor teks.
+                // Settings can be changed by the CLI / a text editor.
                 let svc = self.svc();
                 if let Ok(settings) = Settings::load(&svc.paths.settings())
                     && settings != svc.settings
@@ -479,7 +479,7 @@ impl AppModel {
                 }
                 self.refresh();
             }
-            // Ditangani di `app::dispatch` (butuh akses jendela / aplikasi).
+            // Handled in `app::dispatch` (needs window / app access).
             UiEvent::ShowMain | UiEvent::QuickSwitcher | UiEvent::Menu(_) | UiEvent::Hotkey(_) => {}
         }
     }
@@ -533,10 +533,10 @@ impl AppModel {
         );
     }
 
-    // ------------------------------------------------------------------ aksi utama
+    // ------------------------------------------------------------------ main actions
 
-    /// Klik profil di tray / quick switcher / IPC: profil Launcher → buka foldernya,
-    /// profil Swap → switch di folder utama.
+    /// Profile click in the tray / quick switcher / IPC: Launcher profile → open its folder,
+    /// Swap profile → switch in the main folder.
     pub fn activate(
         &mut self,
         id: ProfileId,
@@ -673,7 +673,7 @@ impl AppModel {
 
     pub fn add_account(&mut self, cx: &mut Context<Self>) {
         if matches!(self.add, Some(AddFlow::Detected { .. })) {
-            // Login baru belum diberi nama: selesaikan dulu.
+            // The new login hasn't been named yet: finish that first.
             cx.notify();
             return;
         }
@@ -684,7 +684,7 @@ impl AppModel {
         }
     }
 
-    /// Tambah akun mode Launcher: folder Claude baru, login di jendela itu.
+    /// Add account in Launcher mode: a new Claude folder, log in in that window.
     fn add_launcher_account(&mut self, cx: &mut Context<Self>) {
         self.start_op(OpKind::Add, "Menambah akun", None, cx, |svc, obs| {
             let mut store = match svc.store() {
@@ -749,7 +749,7 @@ impl AppModel {
         });
     }
 
-    /// Hapus profil Launcher yang belum pernah login (alur tambah akun ditinggalkan).
+    /// Deletes a Launcher profile that has never logged in (abandoned add account flow).
     pub fn discard_pending(&mut self, id: ProfileId, cx: &mut Context<Self>) {
         self.add = None;
         self.start_op(
@@ -770,7 +770,7 @@ impl AppModel {
         );
     }
 
-    /// Tambah akun mode Swap: login aktif disimpan, folder utama dikosongkan.
+    /// Add account in Swap mode: the active login is saved, the main folder is cleared.
     fn add_swap_account(&mut self, cx: &mut Context<Self>) {
         self.start_op(OpKind::Add, "Menambah akun", None, cx, |svc, obs| {
             let mut store = match svc.store() {
@@ -829,7 +829,7 @@ impl AppModel {
         let name = name.trim().to_string();
         self.add = None;
         if let Some(id) = profile {
-            // Mode Launcher: profilnya sudah ada; cukup beri nama dan warna.
+            // Launcher mode: the profile already exists; just set the name and color.
             self.edit_store(cx, move |_, store| {
                 store
                     .update(id, |p| {
@@ -878,7 +878,7 @@ impl AppModel {
         cx.notify();
     }
 
-    /// Onboarding: simpan akun yang sedang login.
+    /// Onboarding: saves the currently logged-in account.
     pub fn adopt_live(
         &mut self,
         name: String,
@@ -955,7 +955,7 @@ impl AppModel {
         });
     }
 
-    // ------------------------------------------------------------------ folder sendiri (Launcher)
+    // ------------------------------------------------------------------ own folder (Launcher)
 
     pub fn quit_parallel(&mut self, id: ProfileId, cx: &mut Context<Self>) {
         let name = self
@@ -1036,7 +1036,7 @@ impl AppModel {
         );
     }
 
-    // ------------------------------------------------------------------ ekspor / impor
+    // ------------------------------------------------------------------ export / import
 
     pub fn export(
         &mut self,
@@ -1130,7 +1130,7 @@ impl AppModel {
         );
     }
 
-    // ------------------------------------------------------------------ ubahan profil
+    // ------------------------------------------------------------------ profile edits
 
     pub fn rename(&mut self, id: ProfileId, name: String, email: String, cx: &mut Context<Self>) {
         let name = name.trim().to_string();
@@ -1208,7 +1208,7 @@ impl AppModel {
             store
                 .update(id, |x| x.mcp = policy)
                 .map_err(|e| e.to_string())?;
-            // Per profil pertama kali: mulai dari server yang sedang dipakai Claude.
+            // Per-profile for the first time: start from the servers Claude is currently using.
             if policy == McpPolicy::PerProfile {
                 let path = svc.paths.profile_mcp(id);
                 if !path.exists() {
@@ -1367,14 +1367,14 @@ impl AppModel {
         cx.notify();
     }
 
-    // ------------------------------------------------------------------ bantuan tampilan
+    // ------------------------------------------------------------------ display helpers
 
     pub fn profile(&self, id: ProfileId) -> Option<&Profile> {
         self.snap.get(id)
     }
 
-    /// Claude profil ini sedang berjalan. Bila tidak ada Claude yang berjalan, akun di
-    /// folder utama dianggap aktif (itulah yang dibuka dari Start menu / Dock).
+    /// This profile's Claude is running. If no Claude is running, the account in the
+    /// main folder is considered active (that's what opens from the Start menu / Dock).
     pub fn is_active(&self, id: ProfileId) -> bool {
         let st = &self.snap.status;
         if self.snap.is_running_parallel(id) {
@@ -1383,7 +1383,7 @@ impl AppModel {
         st.active_profile == Some(id) && (st.running || !self.any_running())
     }
 
-    /// Profil "di depan": yang aktif dan paling baru dipakai.
+    /// The "front" profile: the active one used most recently.
     pub fn current(&self) -> Option<&Profile> {
         self.snap
             .profiles
@@ -1392,20 +1392,20 @@ impl AppModel {
             .max_by_key(|p| p.last_used_at)
     }
 
-    /// Ada Claude yang berjalan (folder utama atau folder profil).
+    /// Some Claude is running (main folder or a profile folder).
     pub fn any_running(&self) -> bool {
         self.snap.status.running || !self.snap.status.parallel_running.is_empty()
     }
 
-    /// Claude akun ini sedang berjalan (folder sendiri, atau folder utama dengan login
-    /// akun ini).
+    /// This account's Claude is running (own folder, or the main folder with this
+    /// account's login).
     pub fn is_open(&self, id: ProfileId) -> bool {
         let st = &self.snap.status;
         self.snap.is_running_parallel(id) || (st.running && st.active_profile == Some(id))
     }
 
-    /// Baris kedua akun di daftar dan pemilih cepat: status bila perlu perhatian,
-    /// "Sedang terbuka", atau email / id akun.
+    /// An account's second line in the list and the quick switcher: the status when it needs
+    /// attention, "Sedang terbuka", or the email / account id.
     pub fn profile_sub(&self, p: &Profile) -> String {
         match &p.status {
             ProfileStatus::NeedsLogin => return "Perlu login".into(),
@@ -1424,7 +1424,7 @@ impl AppModel {
         })
     }
 
-    /// Nama akun aktif untuk tray / judul.
+    /// The active account's name for the tray / title.
     pub fn active_label(&self) -> String {
         match (self.current(), &self.snap.status.live_uuid) {
             (Some(p), _) => p.name.clone(),

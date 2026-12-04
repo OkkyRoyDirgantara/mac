@@ -14,14 +14,14 @@ publish = false
 mca-core = { path = "crates/mca-core" }
 mca-platform = { path = "crates/mca-platform" }
 
-# UI (mca-app saja)
+# UI (mca-app only)
 gpui-kit = "=0.12.0"
 tray-icon = "0.28"
 global-hotkey = "0.11"
 auto-launch = "0.6"
 async-channel = "2"
 
-# sistem
+# system
 interprocess = "2.4"
 sysinfo = "0.40"
 directories = "6"
@@ -61,12 +61,12 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 
-# tes
+# tests
 insta = { version = "1", features = ["json"] }
 proptest = "1"
 
-# Debuginfo penuh untuk ratusan crate GPUI membuat target/ > 14 GB.
-# Kode sendiri tetap punya nomor baris untuk backtrace.
+# Full debuginfo for the hundreds of GPUI crates makes target/ > 14 GB.
+# Our own code still keeps line numbers for backtraces.
 [profile.dev]
 debug = "line-tables-only"
 

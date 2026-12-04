@@ -1,10 +1,10 @@
-//! Tipe error bertipe untuk `mca-core`.
+//! Typed errors for `mca-core`.
 
 use std::path::PathBuf;
 
 use crate::engine::Step;
 
-/// Error dari implementasi [`crate::host`] (OS).
+/// Errors from the [`crate::host`] (OS) implementations.
 #[derive(Debug, thiserror::Error)]
 pub enum HostError {
     #[error("tidak ditemukan: {0}")]
@@ -17,7 +17,7 @@ pub enum HostError {
     Io(#[from] std::io::Error),
 }
 
-/// Compatibility guard menolak operasi.
+/// The compatibility guard rejected an operation.
 #[derive(Debug, thiserror::Error)]
 pub enum GuardError {
     #[error("Claude Desktop tidak ditemukan di komputer ini")]
@@ -42,7 +42,7 @@ pub enum GuardError {
     Manifest(String),
 }
 
-/// Error vault / capture / restore / snapshot.
+/// Vault / capture / restore / snapshot errors.
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {
     #[error("{path}: {source}")]
@@ -72,7 +72,7 @@ impl VaultError {
     }
 }
 
-/// Error engine switch. Pesan dalam Bahasa Indonesia karena langsung ditampilkan ke pengguna.
+/// Switch engine errors. Messages are in Indonesian because they are shown directly to the user.
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
     #[error("switch lain sedang berjalan (app atau CLI). Tunggu sampai selesai")]
@@ -119,7 +119,7 @@ pub enum EngineError {
     Journal(String),
     #[error("{0}")]
     Other(String),
-    /// Dipakai tes crash-injection: engine berhenti mendadak tanpa cleanup.
+    /// Used by crash-injection tests: the engine stops abruptly without cleanup.
     #[error("crash disimulasikan di {0}")]
     InjectedCrash(String),
 }
@@ -128,7 +128,7 @@ impl EngineError {
     pub fn at(step: Step, source: impl Into<EngineError>) -> Self {
         let source = source.into();
         match source {
-            // Biarkan crash simulasi dan error yang sudah punya langkah lewat apa adanya.
+            // Let simulated crashes and errors that already carry a step pass through as is.
             EngineError::InjectedCrash(_) | EngineError::Step { .. } => source,
             other => EngineError::Step {
                 step,

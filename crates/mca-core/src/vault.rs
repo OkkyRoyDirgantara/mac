@@ -1,12 +1,12 @@
-//! Vault profil: capture terbaru dari data dir Claude dan restore ke data dir.
+//! Profile vault: the latest capture from Claude's data dir, and restore into the data dir.
 //!
-//! Struktur `profiles/<id>/vault/`:
-//! - `auth.json`    key auth dari config efektif (nilai terenkripsi apa adanya)
-//! - `files/<rel>`  salinan byte-identik (mis. `Network/Cookies`)
-//! - `dirs/<rel>`   folder tier `full` (opsional)
-//! - `capture.json` metadata + SHA-256 setiap file
+//! Layout of `profiles/<id>/vault/`:
+//! - `auth.json`    auth keys from the effective config (encrypted values as is)
+//! - `files/<rel>`  byte-identical copies (e.g. `Network/Cookies`)
+//! - `dirs/<rel>`   `full` tier folders (optional)
+//! - `capture.json` metadata + SHA-256 of every file
 //!
-//! Vault selalu diganti utuh: `vault.tmp` → (vault → `vault.old`) → `vault`.
+//! The vault is always replaced whole: `vault.tmp` → (vault → `vault.old`) → `vault`.
 
 use std::path::{Path, PathBuf};
 
@@ -40,7 +40,7 @@ pub struct CaptureMeta {
     #[serde(default)]
     pub fingerprint: Option<Fingerprint>,
     pub captured_at: DateTime<Utc>,
-    /// "journal" atau "config.json".
+    /// "journal" or "config.json".
     pub config_source: String,
     pub auth_sha256: String,
     pub files: Vec<FileEntry>,
@@ -48,14 +48,14 @@ pub struct CaptureMeta {
     pub dirs: Vec<String>,
 }
 
-/// Konteks tambahan yang dicatat di `capture.json`.
+/// Extra context recorded in `capture.json`.
 #[derive(Clone, Debug, Default)]
 pub struct CaptureCtx {
     pub claude_version: Option<String>,
     pub fingerprint: Option<Fingerprint>,
 }
 
-/// Hook crash-injection (tes). Implementasi produksi: tidak melakukan apa-apa.
+/// Crash-injection hook (tests). Production implementation: does nothing.
 pub trait FaultHook {
     fn hit(&self, point: &str) -> Result<(), crate::EngineError>;
 }
@@ -71,7 +71,7 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> VaultError + '_ {
     move |e| VaultError::io(path, e)
 }
 
-/// Pastikan file di `must_be_empty_on_capture` kosong/tidak ada.
+/// Ensure the files in `must_be_empty_on_capture` are empty/missing.
 pub fn check_clean(data_dir: &Path, layout: &Layout) -> Result<(), VaultError> {
     for rel in &layout.minimal.must_be_empty_on_capture {
         let p = join_rel(data_dir, rel);
@@ -84,7 +84,7 @@ pub fn check_clean(data_dir: &Path, layout: &Layout) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Capture login live dari `data_dir` ke `vault` (diganti utuh).
+/// Capture the live login from `data_dir` into `vault` (replaced whole).
 pub fn capture(
     data_dir: &Path,
     layout: &Layout,
@@ -101,7 +101,7 @@ pub fn capture(
     fsutil::remove_dir_if_exists(&tmp).map_err(io(&tmp))?;
     std::fs::create_dir_all(&tmp).map_err(io(&tmp))?;
 
-    let auth_bytes = serde_json::to_vec_pretty(&auth).expect("map JSON selalu bisa diserialisasi");
+    let auth_bytes = serde_json::to_vec_pretty(&auth).expect("a JSON map can always be serialized");
     let auth_path = tmp.join("auth.json");
     fsutil::write_atomic(&auth_path, &auth_bytes).map_err(io(&auth_path))?;
     faults.hit("capture.after_auth")?;
@@ -160,7 +160,7 @@ pub fn capture(
     Ok(meta)
 }
 
-/// Ganti `vault` dengan `tmp`: vault → vault.old, tmp → vault, hapus vault.old.
+/// Replace `vault` with `tmp`: vault → vault.old, tmp → vault, delete vault.old.
 fn swap_in(tmp: &Path, vault: &Path, faults: &dyn FaultHook) -> Result<(), crate::EngineError> {
     let old = vault_old(vault);
     fsutil::remove_dir_if_exists(&old).map_err(io(&old))?;
@@ -176,7 +176,8 @@ fn swap_in(tmp: &Path, vault: &Path, faults: &dyn FaultHook) -> Result<(), crate
     Ok(())
 }
 
-/// Bereskan sisa swap yang terputus: kembalikan `vault.old` bila `vault` hilang, hapus `vault.tmp`.
+/// Clean up after an interrupted swap: restore `vault.old` if `vault` is missing,
+/// delete `vault.tmp`.
 pub fn repair(vault: &Path) -> Result<(), VaultError> {
     let tmp = vault_tmp(vault);
     let old = vault_old(vault);
@@ -210,7 +211,7 @@ pub fn read_auth(vault: &Path) -> Result<JsonMap, VaultError> {
     serde_json::from_slice(&bytes).map_err(|e| VaultError::Corrupt(format!("auth.json: {e}")))
 }
 
-/// Periksa integritas vault (SHA-256 auth + setiap file).
+/// Check vault integrity (SHA-256 of auth + every file).
 pub fn verify(vault: &Path) -> Result<CaptureMeta, VaultError> {
     let meta = read_meta(vault)?;
     let auth = std::fs::read(vault.join("auth.json")).map_err(io(vault))?;
@@ -227,9 +228,10 @@ pub fn verify(vault: &Path) -> Result<CaptureMeta, VaultError> {
     Ok(meta)
 }
 
-/// Pasang login dari `vault` ke `data_dir`. Basis config = config efektif target
-/// (journal valid lebih baru dari config.json), lalu key auth di-merge, config.json
-/// ditulis atomik, journal + file `delete_on_restore` dihapus, file login diganti.
+/// Install the login from `vault` into `data_dir`. Config base = the target's effective config
+/// (a valid journal is newer than config.json), then the auth keys are merged, config.json
+/// is written atomically, the journal + `delete_on_restore` files are deleted, and the login
+/// files are replaced.
 pub fn restore(
     vault: &Path,
     data_dir: &Path,
@@ -238,7 +240,7 @@ pub fn restore(
 ) -> Result<(), crate::EngineError> {
     let meta = verify(vault)?;
     if meta.layout_id != layout.id {
-        tracing::warn!(vault = %meta.layout_id, live = %layout.id, "layout vault berbeda dengan layout live");
+        tracing::warn!(vault = %meta.layout_id, live = %layout.id, "vault layout differs from the live layout");
     }
     let auth = read_auth(vault)?;
     std::fs::create_dir_all(data_dir).map_err(io(data_dir))?;
@@ -275,8 +277,8 @@ pub fn restore(
     Ok(())
 }
 
-/// Hapus artefak login dari `data_dir` (untuk "Tambah akun"). **Bukan** Sign out:
-/// token akun sebelumnya tetap hidup di vault.
+/// Remove login artifacts from `data_dir` (for add account). **Not** a sign out:
+/// the previous account's token stays alive in the vault.
 pub fn clear(data_dir: &Path, layout: &Layout, tier: AuthTier) -> Result<(), VaultError> {
     let mut base = config::read_effective(data_dir, &layout.minimal)?.map;
     config::apply_auth(&mut base, &layout.minimal.config_keys, &JsonMap::new());
@@ -296,7 +298,7 @@ pub fn clear(data_dir: &Path, layout: &Layout, tier: AuthTier) -> Result<(), Vau
     Ok(())
 }
 
-/// Salin isi vault ke folder lain (ekspor). Mengembalikan daftar path relatif.
+/// List every file in the vault (used by export), as paths relative to the vault folder.
 pub fn list_files(vault: &Path) -> Result<Vec<PathBuf>, VaultError> {
     let mut out = Vec::new();
     fn walk(base: &Path, dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
@@ -306,7 +308,7 @@ pub fn list_files(vault: &Path) -> Result<Vec<PathBuf>, VaultError> {
             if e.file_type()?.is_dir() {
                 walk(base, &p, out)?;
             } else {
-                out.push(p.strip_prefix(base).expect("di bawah base").to_path_buf());
+                out.push(p.strip_prefix(base).expect("under base").to_path_buf());
             }
         }
         Ok(())

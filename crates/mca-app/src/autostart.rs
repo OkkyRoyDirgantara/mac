@@ -1,4 +1,4 @@
-//! Jalankan otomatis saat login (`auto-launch`). Dijalankan tersembunyi di tray (`--hidden`).
+//! Launch at login (`auto-launch`). Starts hidden in the tray (`--hidden`).
 
 use anyhow::{Result, anyhow};
 use auto_launch::{AutoLaunch, AutoLaunchBuilder};

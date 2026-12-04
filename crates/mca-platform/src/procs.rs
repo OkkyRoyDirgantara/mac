@@ -1,8 +1,8 @@
-//! Pencocokan proses (lintas OS, via `sysinfo`).
+//! Process matching (cross-platform, via `sysinfo`).
 //!
-//! Claude Desktop = main process (tanpa `--type=`) yang exe-nya berada di folder
-//! instalasi Claude Desktop. Claude Code CLI memakai nama `claude.exe` juga, jadi
-//! nama proses **tidak pernah** dipakai untuk mengenali Desktop.
+//! Claude Desktop = the main process (without `--type=`) whose exe lives in the Claude
+//! Desktop install folder. The Claude Code CLI also uses the name `claude.exe`, so the
+//! process name is **never** used to recognize Desktop.
 
 use std::path::{Path, PathBuf};
 
@@ -54,7 +54,7 @@ pub fn is_under(path: &Path, dir: &Path) -> bool {
     !d.is_empty() && p.starts_with(&d) && p[d.len()..].starts_with('/')
 }
 
-/// Nilai `--user-data-dir` dari argumen (format `--user-data-dir=X` atau `--user-data-dir X`).
+/// The `--user-data-dir` value from the arguments (`--user-data-dir=X` or `--user-data-dir X`).
 pub fn user_data_dir_arg(cmd: &[String]) -> Option<PathBuf> {
     let mut it = cmd.iter();
     while let Some(a) = it.next() {
@@ -68,14 +68,15 @@ pub fn user_data_dir_arg(cmd: &[String]) -> Option<PathBuf> {
     None
 }
 
-/// Main process Claude Desktop dari instalasi di `install_dir`.
+/// Claude Desktop main processes of the install in `install_dir`.
 pub fn claude_instances(procs: &[Proc], install_dir: &Path) -> Vec<ClaudeInstance> {
     procs
         .iter()
         .filter(|p| p.exe.as_deref().is_some_and(|e| is_under(e, install_dir)))
         .filter(|p| !p.cmd.iter().any(|a| a.starts_with("--type=")))
         .filter(|p| {
-            // Proses anak dengan exe yang sama (mis. crashpad) punya induk dari instalasi yang sama.
+            // Child processes with the same exe (e.g. crashpad) have a parent from the same
+            // install.
             !p.parent.is_some_and(|pp| {
                 procs.iter().any(|q| {
                     q.pid == pp
@@ -92,7 +93,7 @@ pub fn claude_instances(procs: &[Proc], install_dir: &Path) -> Vec<ClaudeInstanc
         .collect()
 }
 
-/// Semua pid dalam pohon proses `root` (termasuk `root`).
+/// All pids in the process tree of `root` (including `root`).
 pub fn tree(procs: &[Proc], root: u32) -> Vec<u32> {
     let mut out = vec![root];
     let mut i = 0;
@@ -112,8 +113,9 @@ pub fn tree(procs: &[Proc], root: u32) -> Vec<u32> {
     out
 }
 
-/// Proses Claude Code: CLI native (`claude`/`claude.exe` di luar folder instalasi Desktop),
-/// versi npm (`node … claude-code`), termasuk yang diluncurkan Desktop dari data dir-nya.
+/// Claude Code processes: the native CLI (`claude`/`claude.exe` outside the Desktop install
+/// folder) and the npm version (`node … claude-code`), including ones Desktop launches from
+/// its data dir.
 pub fn claude_code_processes(procs: &[Proc], desktop_install_dirs: &[PathBuf]) -> Vec<ProcInfo> {
     let me = std::process::id();
     procs
@@ -161,7 +163,7 @@ mod tests {
     fn sample() -> Vec<Proc> {
         let exe = format!("{INSTALL}/app/claude.exe");
         vec![
-            // Claude Code CLI dengan nama sama, di ~/.local/bin
+            // Claude Code CLI with the same name, in ~/.local/bin
             proc(
                 10,
                 None,
@@ -169,7 +171,7 @@ mod tests {
                 "C:/Users/u/.local/bin/claude.exe",
                 &["claude"],
             ),
-            // Main process Desktop (default)
+            // Desktop main process (default)
             proc(20, Some(1), "claude.exe", &exe, &[&exe]),
             proc(21, Some(20), "claude.exe", &exe, &[&exe, "--type=renderer"]),
             proc(
@@ -179,7 +181,7 @@ mod tests {
                 &exe,
                 &[&exe, "--type=gpu-process"],
             ),
-            // Instance paralel
+            // Parallel instance
             proc(
                 30,
                 Some(1),
@@ -190,7 +192,7 @@ mod tests {
                     "--user-data-dir=C:/Users/u/AppData/Roaming/MultiAccountClaude/instances/a",
                 ],
             ),
-            // Claude Code yang diluncurkan Desktop dari data dir
+            // Claude Code launched by Desktop from its data dir
             proc(
                 40,
                 Some(20),

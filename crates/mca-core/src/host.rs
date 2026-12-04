@@ -1,5 +1,5 @@
-//! Batas ke sistem operasi (lihat `docs/03-arsitektur.md` §4).
-//! Diimplementasikan oleh `mca-platform` (Windows/macOS) dan `testutil` (fake).
+//! Boundary to the operating system (see `docs/03-architecture.md` §4).
+//! Implemented by `mca-platform` (Windows/macOS) and `testutil` (fake).
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -12,11 +12,11 @@ use crate::model::Fingerprint;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum InstallKind {
-    /// MSIX baru: data di `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc`.
+    /// New MSIX: data in `%LOCALAPPDATA%\Claude-Data\claude_pzs8sxrjxfjjc`.
     MsixClaudeData,
-    /// MSIX lama: data di `Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude`.
+    /// Legacy MSIX: data in `Packages\Claude_pzs8sxrjxfjjc\LocalCache\Roaming\Claude`.
     MsixLegacy,
-    /// Installer Squirrel: data di `%APPDATA%\Claude`.
+    /// Squirrel installer: data in `%APPDATA%\Claude`.
     Squirrel,
     /// macOS `Claude.app`.
     MacApp,
@@ -40,11 +40,11 @@ impl InstallKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaudeInstall {
     pub kind: InstallKind,
-    /// Versi mentah (mis. "6.28899.6"); `None` bila tidak terbaca.
+    /// Raw version (e.g. "6.28899.6"); `None` if unreadable.
     pub version: Option<String>,
-    /// Exe utama. Selalu di-resolve ulang lewat `detect()` sebelum launch.
+    /// Main exe. Always re-resolved via `detect()` before launch.
     pub exe: PathBuf,
-    /// Folder instalasi (untuk mencocokkan proses).
+    /// Installation folder (for matching processes).
     pub install_dir: PathBuf,
     pub default_data_dir: PathBuf,
     /// MSIX: "Claude_pzs8sxrjxfjjc!Claude".
@@ -61,18 +61,18 @@ impl ClaudeInstall {
     }
 }
 
-/// Main process Claude Desktop (tanpa `--type=`).
+/// Claude Desktop main process (without `--type=`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ClaudeInstance {
     pub pid: u32,
-    /// Waktu start (detik epoch) untuk Restart Manager (RM_UNIQUE_PROCESS).
+    /// Start time (epoch seconds) for the Restart Manager (RM_UNIQUE_PROCESS).
     pub started_at: u64,
-    /// `None` = instance default (tanpa `--user-data-dir`).
+    /// `None` = default instance (without `--user-data-dir`).
     pub data_dir: Option<PathBuf>,
 }
 
 impl ClaudeInstance {
-    /// Apakah instance ini memakai `data_dir` (None/sama dengan default = instance default).
+    /// Whether this instance uses `data_dir` (None/same as default = default instance).
     pub fn uses_data_dir(&self, data_dir: &Path, default_data_dir: &Path) -> bool {
         match &self.data_dir {
             None => crate::fsutil::same_path(data_dir, default_data_dir),
@@ -91,7 +91,7 @@ pub enum QuitOutcome {
     TimedOut,
 }
 
-/// Proses Claude Code CLI yang sedang berjalan.
+/// A running Claude Code CLI process.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProcInfo {
     pub pid: u32,
@@ -100,10 +100,10 @@ pub struct ProcInfo {
 }
 
 pub trait ClaudeHost: Send + Sync {
-    /// Instalasi Claude Desktop yang ditemukan, urut dari yang paling diutamakan.
+    /// Claude Desktop installations found, ordered from most preferred.
     fn detect(&self) -> Result<Vec<ClaudeInstall>, HostError>;
-    /// Main process Claude milik `install`. Dicocokkan lewat path exe + `--user-data-dir`,
-    /// **tidak pernah** lewat nama `claude.exe` (bentrok dengan Claude Code CLI).
+    /// Claude main processes belonging to `install`. Matched by exe path + `--user-data-dir`,
+    /// **never** by the name `claude.exe` (it clashes with the Claude Code CLI).
     fn instances(&self, install: &ClaudeInstall) -> Result<Vec<ClaudeInstance>, HostError>;
     fn quit_gracefully(
         &self,
@@ -112,7 +112,7 @@ pub trait ClaudeHost: Send + Sync {
         timeout: Duration,
     ) -> Result<QuitOutcome, HostError>;
     fn force_kill(&self, inst: &ClaudeInstance) -> Result<(), HostError>;
-    /// Launch default (`data_dir = None`) atau paralel (`--user-data-dir`). Mengembalikan pid bila diketahui.
+    /// Launch default (`data_dir = None`) or parallel (`--user-data-dir`). Returns the pid if known.
     fn launch(
         &self,
         install: &ClaudeInstall,
@@ -121,12 +121,12 @@ pub trait ClaudeHost: Send + Sync {
 }
 
 pub trait KeyFingerprint: Send + Sync {
-    /// Windows: SHA-256 terpotong dari `os_crypt.encrypted_key` (masih terenkripsi).
-    /// macOS: hash atribut item Keychain "Claude Safe Storage" (tanpa membaca secret).
+    /// Windows: truncated SHA-256 of `os_crypt.encrypted_key` (still encrypted).
+    /// macOS: hash of the "Claude Safe Storage" Keychain item attributes (secret is not read).
     fn fingerprint(&self, data_dir: &Path) -> Result<Option<Fingerprint>, HostError>;
 }
 
-/// Jenis link yang dibuat untuk berbagi item `~/.claude` ke config dir profil.
+/// Kind of link created to share `~/.claude` items into a profile's config dir.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LinkKind {
     Junction,
@@ -136,21 +136,21 @@ pub enum LinkKind {
 }
 
 pub trait CliEnv: Send + Sync {
-    /// Home user (induk `~/.claude` dan `~/.claude.json`).
+    /// User home (parent of `~/.claude` and `~/.claude.json`).
     fn home(&self) -> PathBuf;
-    /// Set/hapus `CLAUDE_CONFIG_DIR` default untuk terminal baru.
+    /// Set/remove the default `CLAUDE_CONFIG_DIR` for new terminals.
     fn set_default_config_dir(&self, dir: Option<&Path>) -> Result<(), HostError>;
     fn default_config_dir(&self) -> Result<Option<PathBuf>, HostError>;
-    /// Semua proses Claude Code (CLI native, npm, daemon, yang diluncurkan Desktop).
+    /// All Claude Code processes (native CLI, npm, daemon, those launched by Desktop).
     fn running_claude_code(&self) -> Result<Vec<ProcInfo>, HostError>;
-    /// Buat link `dst` → `src` (folder: junction/symlink; file: symlink/hard link).
+    /// Create a link `dst` → `src` (folder: junction/symlink; file: symlink/hard link).
     fn link(&self, src: &Path, dst: &Path) -> Result<LinkKind, HostError>;
-    /// Kredensial global Claude Code (`~/.claude/.credentials.json` atau Keychain).
+    /// Claude Code's global credentials (`~/.claude/.credentials.json` or Keychain).
     fn read_credentials(&self) -> Result<Option<Zeroizing<Vec<u8>>>, HostError>;
     fn write_credentials(&self, data: Option<&[u8]>) -> Result<(), HostError>;
 }
 
 pub trait SecretStore: Send + Sync {
-    /// Kunci vault 32 byte; dibuat sekali lalu disimpan di keystore OS.
+    /// 32-byte vault key; created once, then stored in the OS keystore.
     fn vault_key(&self) -> Result<Zeroizing<[u8; 32]>, HostError>;
 }

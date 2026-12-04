@@ -1,10 +1,10 @@
-//! Hotkey global (`global-hotkey`). Format settings: "ctrl-alt-c" (lihat `docs/05-ui-ux.md`).
+//! Global hotkeys (`global-hotkey`). Settings format: "ctrl-alt-c" (see `docs/05-ui-ux.md`).
 //!
 //! - Quick switcher: `settings.hotkeys.quick_switcher`.
-//! - `Ctrl+Alt+1..9` ke profil urutan ke-n bila `profile_slots` aktif.
-//! - Hotkey per profil (`Profile::hotkey`).
+//! - `Ctrl+Alt+1..9` to the n-th profile when `profile_slots` is enabled.
+//! - Per-profile hotkeys (`Profile::hotkey`).
 //!
-//! Bentrok dengan aplikasi lain (`RegisterHotKey` gagal) dilaporkan sekali ke UI.
+//! Conflicts with other apps (`RegisterHotKey` fails) are reported to the UI once.
 
 use std::collections::HashMap;
 use std::str::FromStr;
@@ -28,23 +28,23 @@ pub enum HotkeyAction {
 pub struct HotkeyState {
     manager: GlobalHotKeyManager,
     registered: Vec<(String, HotKey)>,
-    /// Spesifikasi yang terakhir diminta (termasuk yang gagal didaftarkan).
+    /// The most recently requested specs (including those that failed to register).
     wanted_specs: Vec<String>,
     actions: HashMap<u32, HotkeyAction>,
     last_fire: HashMap<u32, Instant>,
-    /// Hotkey yang gagal didaftarkan dan sudah dilaporkan.
+    /// Hotkeys that failed to register and have already been reported.
     pub failed: Vec<String>,
 }
 
 impl Global for HotkeyState {}
 
-/// "ctrl-alt-c" → `HotKey`. Modifier di macOS: cmd/alt/ctrl/shift.
+/// "ctrl-alt-c" → `HotKey`. Modifiers on macOS: cmd/alt/ctrl/shift.
 pub fn parse(spec: &str) -> Result<HotKey> {
     let s = spec.trim().replace('-', "+");
     if s.is_empty() {
-        return Err(anyhow!("hotkey kosong"));
+        return Err(anyhow!("empty hotkey"));
     }
-    HotKey::from_str(&s).map_err(|e| anyhow!("hotkey \"{spec}\" tidak valid: {e}"))
+    HotKey::from_str(&s).map_err(|e| anyhow!("invalid hotkey \"{spec}\": {e}"))
 }
 
 pub fn install(tx: Sender<UiEvent>, cx: &mut App) -> Result<()> {
@@ -87,7 +87,7 @@ pub fn wanted(m: &AppModel) -> Vec<(String, HotkeyAction)> {
     v
 }
 
-/// Daftarkan ulang bila set hotkey berubah. Mengembalikan hotkey yang baru gagal didaftarkan.
+/// Re-registers when the hotkey set changes. Returns the hotkeys that newly failed to register.
 pub fn sync(want: Vec<(String, HotkeyAction)>, cx: &mut App) -> Vec<String> {
     let Some(state) = cx.try_global::<HotkeyState>() else {
         return vec![];
@@ -96,7 +96,7 @@ pub fn sync(want: Vec<(String, HotkeyAction)>, cx: &mut App) -> Vec<String> {
     let same_specs = state.wanted_specs == want_specs;
     let state = cx.global_mut::<HotkeyState>();
     if same_specs {
-        // Set hotkey sama; hanya pemetaan aksi yang mungkin berubah (urutan profil).
+        // Same hotkey set; only the action mapping may have changed (profile order).
         state.actions = want
             .into_iter()
             .filter_map(|(spec, action)| {
@@ -129,7 +129,7 @@ pub fn sync(want: Vec<(String, HotkeyAction)>, cx: &mut App) -> Vec<String> {
                 state.registered.push((spec, hk));
             }
             Err(e) => {
-                tracing::warn!("hotkey {spec} tidak bisa didaftarkan: {e}");
+                tracing::warn!("hotkey {spec} could not be registered: {e}");
                 if !state.failed.contains(&spec) {
                     state.failed.push(spec.clone());
                     newly_failed.push(spec);
@@ -140,7 +140,7 @@ pub fn sync(want: Vec<(String, HotkeyAction)>, cx: &mut App) -> Vec<String> {
     newly_failed
 }
 
-/// Aksi untuk id hotkey, dengan debounce 400 ms (tombol ditahan / dobel).
+/// The action for a hotkey id, debounced by 400 ms (key held down / double press).
 pub fn action(id: u32, cx: &mut App) -> Option<HotkeyAction> {
     let state = cx.try_global::<HotkeyState>()?;
     let action = state.actions.get(&id).cloned()?;

@@ -1,4 +1,4 @@
-//! Tes integrasi engine dengan FakeHost + data dir tiruan (docs/07-pengujian.md §3–§4).
+//! Engine integration tests with FakeHost + a mock data dir (docs/07-testing.md §3–§4).
 
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -17,7 +17,7 @@ fn token(n: u8) -> String {
     format!("v10-{}", uuid(n).as_str())
 }
 
-/// Fixture dengan profil A (vault) dan B (live, vault). Live = B, Claude berjalan.
+/// Fixture with profiles A (vault) and B (live, vault). Live = B, Claude is running.
 fn two_profiles() -> (Fixture, ProfileId, ProfileId) {
     let fx = Fixture::new();
     let mut store = fx.store();
@@ -33,13 +33,19 @@ fn two_profiles() -> (Fixture, ProfileId, ProfileId) {
 fn no_temp_leftovers(fx: &Fixture, store: &ProfileStore) {
     for p in store.list() {
         let v = fx.paths.vault(p.id);
-        assert!(!v.with_file_name("vault.tmp").exists(), "vault.tmp tersisa");
-        assert!(!v.with_file_name("vault.old").exists(), "vault.old tersisa");
+        assert!(
+            !v.with_file_name("vault.tmp").exists(),
+            "vault.tmp left behind"
+        );
+        assert!(
+            !v.with_file_name("vault.old").exists(),
+            "vault.old left behind"
+        );
         if v.exists() {
-            vault::verify(&v).expect("vault utuh");
+            vault::verify(&v).expect("vault intact");
         }
     }
-    assert!(!fx.paths.switch_journal().exists(), "journal tersisa");
+    assert!(!fx.paths.switch_journal().exists(), "journal left behind");
 }
 
 #[test]
@@ -51,13 +57,13 @@ fn switch_swaps_login_and_captures_latest_from_journal() {
     assert_eq!(out.from, Some(b));
     assert_eq!(out.verify, VerifyOutcome::Verified);
     assert_eq!(fx.live_consistent_for(), Some(uuid(0xA)));
-    // Capture B membaca journal (token yang dirotasi saat quit), bukan config.json lama.
+    // Capture of B reads the journal (token rotated on quit), not the old config.json.
     let auth = vault::read_auth(&fx.paths.vault(b)).unwrap();
     assert_eq!(
         auth["oauth:tokenCacheV2"],
         json!(format!("{}-r", token(0xB)))
     );
-    // Key lain & urutannya dipertahankan; file never_copy tidak tersentuh.
+    // Other keys & their order are preserved; never_copy files are untouched.
     let eff = fx.effective();
     let keys: Vec<_> = eff.keys().cloned().collect();
     assert_eq!(
@@ -82,7 +88,7 @@ fn switch_swaps_login_and_captures_latest_from_journal() {
     no_temp_leftovers(&fx, &store);
     assert!(store.get(a).unwrap().last_used_at.is_some());
 
-    // Dan kembali lagi ke B.
+    // And back to B again.
     let out = fx.engine().switch_to(&mut store, b, &NullObserver).unwrap();
     assert_eq!(out.verify, VerifyOutcome::Verified);
     assert_eq!(fx.live_consistent_for(), Some(uuid(0xB)));
@@ -104,7 +110,7 @@ fn unknown_live_account_becomes_unsaved_profile() {
     fx.write_login(&uuid(0xC), &token(0xC));
     let mut store = fx.store();
     let out = fx.engine().switch_to(&mut store, a, &NullObserver).unwrap();
-    let c = store.find_by_uuid(&uuid(0xC)).expect("profil baru");
+    let c = store.find_by_uuid(&uuid(0xC)).expect("new profile");
     assert_eq!(c.status, ProfileStatus::Unsaved);
     assert!(store.has_vault(c.id));
     assert!(!out.warnings.is_empty());
@@ -115,7 +121,7 @@ fn logged_out_live_marks_last_used_needs_login() {
     let (fx, a, b) = two_profiles();
     let mut store = fx.store();
     store.mark_used(b).unwrap();
-    // Pengguna Sign out di Claude: key auth hilang.
+    // User signs out in Claude: the auth keys are gone.
     let mut m = fx.effective();
     for k in &fx.layout.minimal.config_keys {
         m.shift_remove(k);
@@ -199,7 +205,7 @@ fn dirty_cookies_journal_aborts_capture() {
 #[test]
 fn claude_respawning_before_restore_stops_engine() {
     let (fx, a, _b) = two_profiles();
-    // instances() dipanggil: quit (1), tunggu keluar (2), confirm clean (3), sebelum restore (4).
+    // instances() is called: quit (1), wait for exit (2), confirm clean (3), before restore (4).
     fx.host
         .set(|s| s.respawn_after_checks = Some(s.instance_checks + 4));
     let mut store = fx.store();
@@ -284,7 +290,7 @@ fn needs_login_and_parallel_targets_are_rejected() {
     ));
 }
 
-/// Kumpulkan semua titik fault yang dilewati switch normal.
+/// Collect all fault points passed by a normal switch.
 fn fault_points() -> Vec<String> {
     let (fx, a, _b) = two_profiles();
     let mut store = fx.store();
@@ -295,7 +301,7 @@ fn fault_points() -> Vec<String> {
 #[test]
 fn crash_injection_every_point_recovers_consistently() {
     let points = fault_points();
-    assert!(points.len() > 20, "titik fault terlalu sedikit: {points:?}");
+    assert!(points.len() > 20, "too few fault points: {points:?}");
     for point in points {
         let (mut fx, a, b) = two_profiles();
         fx.faults = FaultPlan::crash_at(point.clone());
@@ -306,13 +312,13 @@ fn crash_injection_every_point_recovers_consistently() {
             "{point}: {res:?}"
         );
 
-        // "Restart": proses baru memuat ulang store, lalu pemulihan.
+        // "Restart": a new process reloads the store, then recovery.
         let mut store = fx.store();
         let outcome = fx.engine().recover(&mut store, &NullObserver).unwrap();
         let live = fx.live_consistent_for();
         assert!(
             live == Some(uuid(0xA)) || live == Some(uuid(0xB)),
-            "{point}: login campur/rusak setelah {outcome:?}"
+            "{point}: login mixed/broken after {outcome:?}"
         );
         match outcome {
             RecoveryOutcome::RolledBack | RecoveryOutcome::Discarded | RecoveryOutcome::Nothing => {
@@ -321,11 +327,11 @@ fn crash_injection_every_point_recovers_consistently() {
             RecoveryOutcome::Completed(_) => assert_eq!(live, Some(uuid(0xA)), "{point}"),
         }
         no_temp_leftovers(&fx, &store);
-        // Vault B (profil keluar) selalu utuh dan milik B.
+        // Vault B (outgoing profile) is always intact and belongs to B.
         let meta = vault::verify(&fx.paths.vault(b)).unwrap();
         assert_eq!(meta.account_uuid, Some(uuid(0xB)), "{point}");
 
-        // Setelah pulih, switch berikutnya tetap berhasil.
+        // After recovery, the next switch still succeeds.
         let next = if live == Some(uuid(0xA)) { b } else { a };
         fx.faults = FaultPlan::default();
         fx.host.set(|s| s.default_running = true);
@@ -347,14 +353,14 @@ fn add_account_clears_without_sign_out_and_registers_new_login() {
         .engine()
         .wait_for_login(out.previous_uuid.as_ref(), Duration::from_secs(1), &cancel)
         .unwrap()
-        .expect("login baru");
+        .expect("new login");
     assert_eq!(new, uuid(0xC));
     let c = fx
         .engine()
         .register_login(&mut store, new, "Klien", None)
         .unwrap();
     assert_eq!(store.get(c).unwrap().name, "Klien");
-    // B tetap tersimpan dan bisa dipakai lagi; C ikut di-capture saat keluar.
+    // B stays saved and can be used again; C is captured as well when it is switched out.
     fx.engine().switch_to(&mut store, b, &NullObserver).unwrap();
     assert_eq!(fx.live_consistent_for(), Some(uuid(0xB)));
     assert!(store.has_vault(c));
@@ -446,14 +452,14 @@ fn global_swap_refuses_with_running_sessions_and_swaps_otherwise() {
         b"{\"creds\":\"B\"}"
     );
 
-    // Tanpa sesi berjalan: kredensial B disimpan terenkripsi, lalu dipulihkan saat kembali.
+    // No running sessions: B's credentials are stored encrypted, then restored on return.
     fx.cli.running.lock().unwrap().clear();
     fx.host.set(|s| s.default_running = true);
-    fx.engine().switch_to(&mut store, b, &NullObserver).unwrap(); // A keluar: simpan kredensial live
+    fx.engine().switch_to(&mut store, b, &NullObserver).unwrap(); // A leaves: save live credentials
     let secret = std::fs::read(fx.paths.cli_secret(a)).unwrap();
     assert!(
         !String::from_utf8_lossy(&secret).contains("creds"),
-        "secret harus terenkripsi"
+        "secret must be encrypted"
     );
 }
 
@@ -494,7 +500,7 @@ fn export_import_roundtrip_and_foreign_fingerprint() {
         .unwrap();
     assert_eq!(fx.live_consistent_for(), Some(uuid(0xA)));
 
-    // Mesin/user lain: hanya metadata.
+    // Another machine/user: metadata only.
     let bundle = export::read_bundle(&out, "passphrase-yang-panjang").unwrap();
     let other_fp = mca_core::Fingerprint("fp-mesin-lain".into());
     let rep = export::import_bundle(
@@ -520,18 +526,15 @@ fn parallel_conversion_moves_login_and_launches_instance() {
     fx.engine().convert_to_parallel(&mut store, a).unwrap();
     let p = store.get(a).unwrap().clone();
     let dir = p.parallel_dir().unwrap().clone();
-    assert!(
-        !store.has_vault(a),
-        "konversi harus memindahkan, bukan menyalin"
-    );
+    assert!(!store.has_vault(a), "conversion must move, not copy");
     assert!(
         dir.join("Local State").is_file(),
-        "Local State di-seed (Windows)"
+        "Local State is seeded (Windows)"
     );
     assert!(!dir.join("ant-did").exists());
     let eff = mca_core::config::read_effective(&dir, &fx.layout.minimal).unwrap();
     assert_eq!(eff.identity(&fx.layout.minimal), Some(uuid(0xA)));
-    // Switch ke profil paralel ditolak.
+    // Switching to a parallel profile is rejected.
     assert!(matches!(
         fx.engine().switch_to(&mut store, a, &NullObserver),
         Err(EngineError::TargetIsParallel(_))
@@ -540,7 +543,7 @@ fn parallel_conversion_moves_login_and_launches_instance() {
     fx.engine().launch_parallel(&mut store, a).unwrap();
     assert!(fx.host.set(|s| s.parallel_running.len()) == 1);
     assert!(fx.engine().parallel_running(&store, a).unwrap());
-    // Swap default tidak menutup instance paralel.
+    // A default swap does not close parallel instances.
     let quits = fx.host.set(|s| s.quits);
     fx.engine().quit_parallel(&store, a).unwrap();
     assert_eq!(fx.host.set(|s| s.quits), quits + 1);

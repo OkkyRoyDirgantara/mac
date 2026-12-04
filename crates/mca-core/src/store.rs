@@ -1,4 +1,4 @@
-//! Penyimpanan profil (`profiles/<id>/profile.toml`) dengan invarian UUID akun unik.
+//! Profile storage (`profiles/<id>/profile.toml`) with a unique account UUID invariant.
 
 use chrono::Utc;
 
@@ -28,13 +28,13 @@ impl ProfileStore {
                 if !toml_path.is_file() {
                     continue;
                 }
-                // Perbaiki swap vault yang terputus sebelum dipakai.
+                // Repair an interrupted vault swap before use.
                 let _ = crate::vault::repair(&entry.path().join("vault"));
                 let text = std::fs::read_to_string(&toml_path).map_err(store_err)?;
                 match toml::from_str::<Profile>(&text) {
                     Ok(p) => profiles.push(p),
                     Err(e) => {
-                        tracing::warn!(path = %toml_path.display(), "profile.toml rusak: {e}")
+                        tracing::warn!(path = %toml_path.display(), "profile.toml is broken: {e}")
                     }
                 }
             }
@@ -76,7 +76,7 @@ impl ProfileStore {
             .find(|p| p.account_uuid.as_ref() == Some(uuid))
     }
 
-    /// Cari berdasarkan nama (tanpa beda huruf besar/kecil), awalan id, atau nomor urut (1-based).
+    /// Find by name (case-insensitive), id prefix, or position number (1-based).
     pub fn find(&self, query: &str) -> Option<&Profile> {
         let q = query.trim();
         if q.is_empty() {
@@ -112,7 +112,7 @@ impl ProfileStore {
         (by_prefix.len() == 1).then(|| by_prefix[0])
     }
 
-    /// Profil yang terakhir dipakai (dipakai saat UUID live kosong / logout).
+    /// The most recently used profile (used when the live UUID is empty / logged out).
     pub fn last_used(&self) -> Option<&Profile> {
         self.profiles
             .iter()
@@ -129,7 +129,7 @@ impl ProfileStore {
         self.profiles.iter().map(|p| p.color).collect()
     }
 
-    /// Tambah profil baru. `account_uuid` tidak boleh dimiliki profil lain.
+    /// Add a new profile. `account_uuid` must not belong to another profile.
     pub fn insert(&mut self, profile: Profile) -> Result<ProfileId, EngineError> {
         if let Some(u) = &profile.account_uuid
             && let Some(other) = self.find_by_uuid(u)
@@ -161,7 +161,7 @@ impl ProfileStore {
         self.insert(p)
     }
 
-    /// Profil `Unsaved` untuk UUID live yang belum dikenal.
+    /// An `Unsaved` profile for a live UUID that is not yet known.
     pub fn create_unsaved(&mut self, uuid: AccountUuid) -> Result<ProfileId, EngineError> {
         let mut p = Profile::new(
             format!("Akun belum disimpan · {}", &uuid.as_str()[..4]),
@@ -172,7 +172,8 @@ impl ProfileStore {
         self.insert(p)
     }
 
-    /// Ubah profil lalu simpan. Invarian UUID unik dicek; bila dilanggar perubahan dibatalkan.
+    /// Modify a profile, then save it. The unique UUID invariant is checked; if violated, the
+    /// change is reverted.
     pub fn update(
         &mut self,
         id: ProfileId,
@@ -185,7 +186,7 @@ impl ProfileStore {
             .ok_or_else(|| EngineError::NoProfile(id.to_string()))?;
         let before = self.profiles[idx].clone();
         f(&mut self.profiles[idx]);
-        self.profiles[idx].id = before.id; // id tidak boleh berubah
+        self.profiles[idx].id = before.id; // id must not change
         if let Err(e) = self.check_unique() {
             self.profiles[idx] = before;
             return Err(e);
@@ -206,7 +207,7 @@ impl ProfileStore {
         self.update(id, |p| p.status = status)
     }
 
-    /// Hapus profil beserta vault-nya.
+    /// Delete a profile along with its vault.
     pub fn delete(&mut self, id: ProfileId) -> Result<Profile, EngineError> {
         let idx = self
             .profiles
@@ -218,7 +219,7 @@ impl ProfileStore {
         Ok(self.profiles.remove(idx))
     }
 
-    /// Ubah urutan (untuk hotkey slot & tampilan): pindahkan profil ke posisi `to`.
+    /// Reorder (for hotkey slots & display): move the profile to position `to`.
     pub fn move_to(&mut self, id: ProfileId, to: usize) -> Result<(), EngineError> {
         let idx = self
             .profiles
@@ -228,7 +229,7 @@ impl ProfileStore {
         let p = self.profiles.remove(idx);
         let to = to.min(self.profiles.len());
         self.profiles.insert(to, p);
-        // Simpan urutan lewat created_at agar stabil antar load.
+        // Persist the order via created_at so it is stable across loads.
         let base = Utc::now() - chrono::Duration::days(3650);
         let ids: Vec<_> = self.profiles.iter().map(|p| p.id).collect();
         for (i, pid) in ids.into_iter().enumerate() {

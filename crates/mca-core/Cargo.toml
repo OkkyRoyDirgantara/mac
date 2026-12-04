@@ -1,6 +1,6 @@
 [package]
 name = "mca-core"
-description = "Multi Account Claude — domain, vault, switch engine (tanpa UI dan tanpa API OS)"
+description = "Multi Account Claude — domain, vault, switch engine (no UI and no OS APIs)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 publish.workspace = true
 
 [features]
-# Membuka FakeHost + generator fixture untuk tes di crate lain.
+# Exposes FakeHost + fixture generators for tests in other crates.
 test-support = []
 
 [dependencies]

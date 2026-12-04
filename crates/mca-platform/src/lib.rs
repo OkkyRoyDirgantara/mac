@@ -1,11 +1,11 @@
-//! `mca-platform` — implementasi trait host `mca-core` per OS.
+//! `mca-platform` — per-OS implementations of the `mca-core` host traits.
 //!
-//! - Windows: PackageManager (deteksi MSIX), Restart Manager (quit bersih),
-//!   `IApplicationActivationManager` (launch AUMID), registry `HKCU\Environment`.
+//! - Windows: PackageManager (MSIX detection), Restart Manager (clean quit),
+//!   `IApplicationActivationManager` (AUMID launch), registry `HKCU\Environment`.
 //! - macOS: `NSRunningApplication` (quit), `open -a` (launch), Keychain.
 //!
-//! Proses Claude Desktop **tidak pernah** dicocokkan lewat nama `claude.exe`,
-//! karena Claude Code CLI memakai nama yang sama. Lihat [`procs`].
+//! Claude Desktop processes are **never** matched by the name `claude.exe`,
+//! because the Claude Code CLI uses the same name. See [`procs`].
 
 pub mod ipc;
 pub mod paths;
@@ -31,7 +31,7 @@ pub use crate::fallback::{
 
 use mca_core::host::{ClaudeHost, CliEnv, KeyFingerprint, SecretStore};
 
-/// Semua implementasi host untuk OS saat ini.
+/// All host implementations for the current OS.
 pub struct System {
     pub host: Box<dyn ClaudeHost>,
     pub keys: Box<dyn KeyFingerprint>,
@@ -48,7 +48,7 @@ pub fn system() -> System {
     }
 }
 
-/// Sidik jari `os_crypt.encrypted_key` dari `Local State` (masih terenkripsi; tidak didekripsi).
+/// Fingerprint of `os_crypt.encrypted_key` from `Local State` (still encrypted; not decrypted).
 pub fn local_state_fingerprint(data_dir: &std::path::Path) -> Option<mca_core::Fingerprint> {
     use sha2::Digest;
     let text = std::fs::read_to_string(data_dir.join("Local State")).ok()?;

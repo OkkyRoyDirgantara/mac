@@ -1,7 +1,7 @@
-//! Fake host + fixture data dir tiruan untuk tes (fitur `test-support`).
-//! Lihat `docs/07-pengujian.md` §2.
+//! Fake host + mock data dir fixture for tests (`test-support` feature).
+//! See `docs/07-testing.md` §2.
 //!
-//! Blob token adalah string dummy berawalan `v10-` — **bukan** token asli.
+//! Token blobs are dummy strings prefixed with `v10-` — **not** real tokens.
 
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -44,13 +44,13 @@ pub enum QuitBehavior {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LaunchBehavior {
-    /// Claude menulis journal dengan `bootSideSessions.accountUuid` = akun di config.
+    /// Claude writes a journal with `bootSideSessions.accountUuid` = the account in the config.
     WriteBootSession,
-    /// Tidak menulis apa pun (Verify timeout).
+    /// Writes nothing at all (Verify timeout).
     Nothing,
-    /// Claude memuat akun lain.
+    /// Claude loads a different account.
     WriteOtherUuid(AccountUuid),
-    /// Claude membuang login.
+    /// Claude drops the login.
     LogOut,
 }
 
@@ -65,12 +65,13 @@ pub struct FakeState {
     pub launches: Vec<Option<PathBuf>>,
     pub quits: u32,
     pub force_kills: u32,
-    /// Token dirotasi saat quit (seperti Claude asli yang me-refresh token saat berjalan).
+    /// Token is rotated on quit (like the real Claude, which refreshes tokens while running).
     pub rotate_on_quit: bool,
-    /// Setelah N kali `instances()`, instance default hidup lagi (simulasi auto-start).
+    /// After N calls to `instances()`, the default instance comes alive again (simulated
+    /// auto-start).
     pub respawn_after_checks: Option<usize>,
     pub instance_checks: usize,
-    /// Akun yang "login" saat Claude dibuka dalam keadaan logout (tambah akun).
+    /// The account that "logs in" when Claude is opened while logged out (add account).
     pub next_login: Option<AccountUuid>,
     timeouts_left: u32,
 }
@@ -121,14 +122,14 @@ impl FakeHost {
         f(&mut self.state.lock().unwrap())
     }
 
-    /// Tulis journal baru yang valid (seperti Claude), config.json tidak diubah.
+    /// Write a new valid journal (like Claude does); config.json is left unchanged.
     fn logged_out(dir: &Path, layout: &Layout) -> bool {
         config::read_effective(dir, &layout.minimal)
             .map(|e| e.identity(&layout.minimal).is_none())
             .unwrap_or(true)
     }
 
-    /// Pengguna login di jendela Claude yang memakai `dir`.
+    /// The user logs in through the Claude window that uses `dir`.
     fn user_logs_in(dir: &Path, layout: &Layout, u: &AccountUuid) {
         let idk = layout.minimal.identity_key.clone();
         FakeHost::claude_writes(dir, layout, |m| {
@@ -256,7 +257,7 @@ impl ClaudeHost for FakeHost {
         s.launches.push(data_dir.map(Path::to_path_buf));
         let layout = s.layout.clone();
         if let Some(d) = data_dir {
-            // Peluncuran kedua diteruskan ke instance yang sudah ada (single instance).
+            // A second launch is forwarded to the existing instance (single instance).
             if !s
                 .parallel_running
                 .iter()
@@ -393,7 +394,7 @@ impl SecretStore for FakeSecrets {
     }
 }
 
-/// Folder tiruan: data dir Claude + folder app.
+/// Mock folders: Claude data dir + app folder.
 pub struct Fixture {
     pub tmp: tempfile::TempDir,
     pub data_dir: PathBuf,
@@ -425,7 +426,7 @@ impl Fixture {
             .clone();
         let paths = AppPaths::single(tmp.path().join("MultiAccountClaude"));
         paths.ensure().unwrap();
-        // File yang tidak boleh pernah disalin.
+        // Files that must never be copied.
         std::fs::write(data_dir.join("ant-did"), "device-id-dummy").unwrap();
         std::fs::write(
             data_dir.join("Local State"),
@@ -477,7 +478,7 @@ impl Fixture {
         ProfileStore::load(&self.paths).unwrap()
     }
 
-    /// Tulis login live (config.json tanpa journal + Cookies).
+    /// Write a live login (config.json without a journal + Cookies).
     pub fn write_login(&self, account: &AccountUuid, token: &str) {
         let cfg = json!({
             "updaterLastSeenVersion": "6.28899.6",
@@ -524,7 +525,7 @@ impl Fixture {
         std::fs::read_to_string(self.cookies_path()).ok()
     }
 
-    /// Token dan cookies live konsisten untuk satu akun (tidak campur).
+    /// Live token and cookies are consistent for a single account (not mixed).
     pub fn live_consistent_for(&self) -> Option<AccountUuid> {
         let u = self.live_uuid()?;
         let token_ok = self

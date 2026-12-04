@@ -1,8 +1,9 @@
-//! Membaca "config efektif" Claude dan me-merge key auth (lihat `docs/03-arsitektur.md` §8.6).
+//! Reads Claude's "effective config" and merges the auth keys
+//! (see `docs/03-architecture.md` §8.6).
 //!
-//! `config.json.journal` adalah snapshot JSON penuh yang lebih baru dari `config.json`.
-//! Baris pertamanya: `sha256(body) sha256(config.json) <hash ketiga>`, diikuti body.
-//! Bila dua hash pertama cocok, journal adalah versi terbaru.
+//! `config.json.journal` is a full JSON snapshot that is newer than `config.json`.
+//! Its first line: `sha256(body) sha256(config.json) <third hash>`, followed by the body.
+//! If the first two hashes match, the journal is the latest version.
 
 use std::path::Path;
 
@@ -19,7 +20,7 @@ pub type JsonMap = Map<String, Value>;
 pub enum ConfigSource {
     ConfigJson,
     Journal,
-    /// `config.json` tidak ada (data dir baru / kosong).
+    /// `config.json` is missing (new / empty data dir).
     Empty,
 }
 
@@ -27,9 +28,9 @@ pub enum ConfigSource {
 pub enum JournalStatus {
     Absent,
     Valid,
-    /// Hash body atau hash config tidak cocok → diabaikan.
+    /// Body hash or config hash does not match → ignored.
     HashMismatch,
-    /// Header/body tidak bisa dibaca → diabaikan.
+    /// Header/body cannot be read → ignored.
     Malformed,
 }
 
@@ -49,7 +50,7 @@ pub struct EffectiveConfig {
     pub map: JsonMap,
     pub source: ConfigSource,
     pub journal: JournalStatus,
-    /// SHA-256 dari bytes yang dibaca (untuk mendeteksi perubahan saat Verify).
+    /// SHA-256 of the bytes read (to detect changes during Verify).
     pub digest: String,
 }
 
@@ -59,7 +60,7 @@ impl EffectiveConfig {
     }
 }
 
-/// Pecah journal menjadi (3 hash header, body).
+/// Split the journal into (3 header hashes, body).
 pub fn parse_journal(bytes: &[u8]) -> Option<([String; 3], &[u8])> {
     let nl = bytes.iter().position(|&b| b == b'\n')?;
     let header = std::str::from_utf8(&bytes[..nl]).ok()?;
@@ -74,7 +75,7 @@ pub fn parse_journal(bytes: &[u8]) -> Option<([String; 3], &[u8])> {
     ))
 }
 
-/// Buat bytes journal yang valid (dipakai fake host di tes).
+/// Build valid journal bytes (used by the fake host in tests).
 pub fn build_journal(body: &[u8], config_bytes: &[u8]) -> Vec<u8> {
     let h_body = sha256_bytes(body);
     let h_cfg = sha256_bytes(config_bytes);
@@ -92,7 +93,7 @@ fn parse_object(bytes: &[u8], what: &str) -> Result<JsonMap, VaultError> {
     }
 }
 
-/// Baca config efektif dari `data_dir`.
+/// Read the effective config from `data_dir`.
 pub fn read_effective(
     data_dir: &Path,
     layout: &MinimalLayout,
@@ -134,7 +135,7 @@ pub fn read_effective(
                 }
             }
         }
-        tracing::warn!(status = ?journal, "config.json.journal tidak konsisten → pakai config.json");
+        tracing::warn!(status = ?journal, "config.json.journal is inconsistent → using config.json");
     }
 
     match cfg_bytes {
@@ -153,7 +154,7 @@ pub fn read_effective(
     }
 }
 
-/// Digest gabungan config + journal (berubah bila Claude menulis salah satunya).
+/// Combined digest of config + journal (changes when Claude writes either one).
 pub fn live_digest(data_dir: &Path, layout: &MinimalLayout) -> String {
     let a = std::fs::read(join_rel(data_dir, &layout.config_file)).unwrap_or_default();
     let b = std::fs::read(join_rel(data_dir, &layout.config_journal)).unwrap_or_default();
@@ -166,7 +167,7 @@ pub fn identity(map: &JsonMap, key: &str) -> Option<AccountUuid> {
         .and_then(AccountUuid::parse)
 }
 
-/// Ambil nilai lewat path bertitik ("bootSideSessions.accountUuid"). Array ditelusuri per elemen.
+/// Get values via a dotted path ("bootSideSessions.accountUuid"). Arrays are traversed per element.
 pub fn lookup<'a>(map: &'a JsonMap, path: &str) -> Vec<&'a Value> {
     let mut parts = path.split('.');
     let Some(first) = parts.next() else {
@@ -190,7 +191,7 @@ pub fn lookup<'a>(map: &'a JsonMap, path: &str) -> Vec<&'a Value> {
         }
         current = next;
     }
-    // Array di ujung path: kembalikan elemennya.
+    // Array at the end of the path: return its elements.
     current
         .into_iter()
         .flat_map(|v| match v {
@@ -200,7 +201,7 @@ pub fn lookup<'a>(map: &'a JsonMap, path: &str) -> Vec<&'a Value> {
         .collect()
 }
 
-/// UUID akun yang ditulis Claude sendiri pada field verifikasi.
+/// Account UUIDs that Claude itself wrote in the verification fields.
 pub fn verify_uuids(map: &JsonMap, fields: &[String]) -> Vec<AccountUuid> {
     fields
         .iter()
@@ -210,7 +211,7 @@ pub fn verify_uuids(map: &JsonMap, fields: &[String]) -> Vec<AccountUuid> {
         .collect()
 }
 
-/// Catatan quit dari Claude (`lastQuitCleanup`).
+/// Claude's quit record (`lastQuitCleanup`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct QuitCleanup {
     pub completed: Option<bool>,
@@ -235,7 +236,7 @@ pub fn quit_cleanup(map: &JsonMap, field: &str) -> Option<QuitCleanup> {
     })
 }
 
-/// Ambil key auth (nilai opaque, apa adanya) dari config.
+/// Extract the auth keys (opaque values, as is) from the config.
 pub fn extract_auth(map: &JsonMap, keys: &[String]) -> JsonMap {
     let mut out = JsonMap::new();
     for k in keys {
@@ -246,8 +247,8 @@ pub fn extract_auth(map: &JsonMap, keys: &[String]) -> JsonMap {
     out
 }
 
-/// Pasang key auth ke `base`: key yang ada di `auth` di-set (posisi lama dipertahankan),
-/// key auth yang tidak ada di `auth` dihapus. Key lain tidak disentuh.
+/// Apply auth keys to `base`: keys present in `auth` are set (keeping their old position),
+/// auth keys missing from `auth` are removed. Other keys are left untouched.
 pub fn apply_auth(base: &mut JsonMap, keys: &[String], auth: &JsonMap) {
     for k in keys {
         match auth.get(k) {
@@ -261,16 +262,16 @@ pub fn apply_auth(base: &mut JsonMap, keys: &[String], auth: &JsonMap) {
     }
 }
 
-/// Serialisasi seperti Claude: indentasi tab, tanpa newline di akhir.
+/// Serialize like Claude does: tab indentation, no trailing newline.
 pub fn to_claude_json(map: &JsonMap) -> Vec<u8> {
     let mut out = Vec::new();
     let fmt = serde_json::ser::PrettyFormatter::with_indent(b"\t");
     let mut ser = serde_json::Serializer::with_formatter(&mut out, fmt);
-    serde::Serialize::serialize(map, &mut ser).expect("serialisasi map JSON tidak gagal");
+    serde::Serialize::serialize(map, &mut ser).expect("serializing a JSON map cannot fail");
     out
 }
 
-/// Tulis `config.json` secara atomik.
+/// Write `config.json` atomically.
 pub fn write_config(
     data_dir: &Path,
     layout: &MinimalLayout,
@@ -322,7 +323,7 @@ mod tests {
         let cfg = to_claude_json(&obj(json!({"oauth:tokenCacheV2": "v10-old"})));
         std::fs::write(dir.path().join("config.json"), &cfg).unwrap();
         let body = to_claude_json(&obj(json!({"oauth:tokenCacheV2": "v10-new"})));
-        // hash config salah: journal dibuat untuk config lain
+        // wrong config hash: the journal was built for a different config
         std::fs::write(
             dir.path().join("config.json.journal"),
             build_journal(&body, b"lain"),
@@ -333,7 +334,7 @@ mod tests {
         assert_eq!(eff.journal, JournalStatus::HashMismatch);
         assert_eq!(eff.map["oauth:tokenCacheV2"], "v10-old");
 
-        // body diubah setelah hash dibuat
+        // body modified after the hash was computed
         let mut j = build_journal(&body, &cfg);
         j.push(b' ');
         std::fs::write(dir.path().join("config.json.journal"), j).unwrap();

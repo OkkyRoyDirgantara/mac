@@ -1,8 +1,8 @@
-//! `mca-app` — aplikasi GUI Multi Account Claude (GPUI + tray + hotkey global).
+//! `mca-app` — the Multi Account Claude GUI app (GPUI + tray + global hotkeys).
 //!
-//! Argumen:
-//! - `--hidden`  mulai di tray tanpa membuka jendela (dipakai autostart)
-//! - `--quick`   buka quick switcher (instance kedua meneruskannya ke instance pertama)
+//! Arguments:
+//! - `--hidden`  start in the tray without opening a window (used by autostart)
+//! - `--quick`   open the quick switcher (a second instance forwards it to the first one)
 
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
@@ -75,7 +75,7 @@ fn main() {
     };
     let _log = init_logging(&svc.paths);
 
-    // Single instance: bila GUI lain sudah berjalan, minta ia tampil lalu keluar.
+    // Single instance: if another GUI is already running, ask it to show itself and exit.
     let alive = if hidden {
         mca_platform::ipc::send(Request::Status, |_| {})
     } else {
@@ -95,11 +95,11 @@ fn main() {
     let server = match mca_platform::ipc::IpcServer::bind(true) {
         Ok(Some(s)) => Some(s),
         Ok(None) => {
-            tracing::info!("instance lain baru saja dimulai; keluar");
+            tracing::info!("another instance has just started; exiting");
             return;
         }
         Err(e) => {
-            tracing::warn!("IPC tidak tersedia ({e}); `mca switch` akan berjalan langsung");
+            tracing::warn!("IPC unavailable ({e}); `mca switch` will run directly");
             None
         }
     };
@@ -114,6 +114,7 @@ fn main() {
         .with_quit_mode(QuitMode::Explicit)
         .run(move |cx: &mut App| {
             gpui_kit::init(cx);
+            ui::tune_theme(cx);
             #[cfg(target_os = "macos")]
             if !svc.settings.show_in_dock {
                 cx.set_activation_policy(ActivationPolicy::Accessory);

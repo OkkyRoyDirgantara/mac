@@ -16,7 +16,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
-      # Memasang toolchain dari rust-toolchain.toml (1.100.0 + rustfmt + clippy).
+      # Installs the toolchain from rust-toolchain.toml (1.100.0 + rustfmt + clippy).
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
       - uses: taiki-e/install-action@v2

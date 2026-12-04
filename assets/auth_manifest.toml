@@ -1,18 +1,18 @@
-# Lokasi artefak login Claude Desktop per platform/jenis instalasi.
-# File ini di-embed ke binary. Salinan di <folder app>/auth_manifest.toml (bila ada)
-# menimpanya, sehingga penyesuaian untuk versi Claude baru tidak perlu rilis ulang.
+# Locations of Claude Desktop login artifacts per platform/install type.
+# This file is embedded in the binary. A copy at <app folder>/auth_manifest.toml (if present)
+# overrides it, so adjustments for new Claude versions do not need a new release.
 #
-# Aturan path: selalu relatif terhadap data dir Claude, memakai "/", tanpa "..".
-# Lihat docs/03-arsitektur.md §7.
+# Path rules: always relative to the Claude data dir, using "/", no "..".
+# See docs/03-architecture.md §7.
 #
-# Rentang versi (MSIX Claude-Data) yang teramati di mesin pengembang:
-# - 6.28899.6 pada 2026-11-24.
-# - 18.35363.0 pada 2026-12-04: nama key dicek (tanpa membaca nilai): `oauth:tokenCacheV2`,
-#   `lastKnownAccountUuid`, `bootSideSessions.accountUuid`, `Network/Cookies` masih ada;
-#   key baru `oauth:staleSessionLatch` (blob terenkripsi, ikut ditukar per akun);
-#   `lastQuitCleanup` tidak ada saat Claude berjalan (hanya dicek bila ada).
-# Perlebar hanya setelah diuji (lihat docs/08 spike S1–S5). Layout lain belum dicek
-# dengan versi 18 sehingga rentangnya belum diubah.
+# Version range (MSIX Claude-Data) observed on the developer machine:
+# - 6.28899.6 on 2026-11-24.
+# - 18.35363.0 on 2026-12-04: key names checked (without reading values): `oauth:tokenCacheV2`,
+#   `lastKnownAccountUuid`, `bootSideSessions.accountUuid`, `Network/Cookies` still present;
+#   new key `oauth:staleSessionLatch` (encrypted blob, also swapped per account);
+#   `lastQuitCleanup` is absent while Claude is running (only checked when present).
+# Widen only after testing (see docs/08 spikes S1–S5). Other layouts have not been checked
+# with version 18, so their ranges have not been changed.
 
 schema = 1
 

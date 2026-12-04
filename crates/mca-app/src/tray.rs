@@ -1,5 +1,5 @@
-//! Ikon tray + menu (`tray-icon`/`muda`), dibuat di main thread di dalam callback `run`.
-//! Event tray/menu dikirim ke event loop GPUI lewat channel (lihat ADR-0003).
+//! Tray icon + menu (`tray-icon`/`muda`), created on the main thread inside the `run` callback.
+//! Tray/menu events are sent to the GPUI event loop over a channel (see ADR-0003).
 
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ pub struct TrayState {
 
 impl Global for TrayState {}
 
-/// Lingkaran berwarna dengan titik putih di tengah (anti-alias sederhana).
+/// A colored circle with a white dot in the middle (simple anti-aliasing).
 pub fn icon_rgba(rgb: u32, size: u32) -> Vec<u8> {
     let (r, g, b) = (
         ((rgb >> 16) & 0xff) as f32,
@@ -50,7 +50,7 @@ fn icon(rgb: u32) -> Result<Icon> {
     Icon::from_rgba(icon_rgba(rgb, ICON_SIZE), ICON_SIZE, ICON_SIZE).map_err(|e| anyhow!("{e}"))
 }
 
-/// Teks hotkey untuk tampilan: "ctrl-alt-c" → "Ctrl+Alt+C".
+/// Hotkey text for display: "ctrl-alt-c" → "Ctrl+Alt+C".
 pub fn hotkey_label(s: &str) -> String {
     s.split(['-', '+'])
         .filter(|t| !t.is_empty())
@@ -85,7 +85,7 @@ pub fn install(tx: Sender<UiEvent>, cx: &mut App) -> Result<()> {
                 button: MouseButton::Left,
                 button_state: MouseButtonState::Up,
                 ..
-            } => !cfg!(target_os = "macos"), // macOS: klik kiri membuka menu
+            } => !cfg!(target_os = "macos"), // macOS: left click opens the menu
             TrayIconEvent::DoubleClick { .. } => true,
             _ => false,
         };
@@ -215,7 +215,8 @@ fn build(entries: &[Option<Entry>]) -> Result<Menu> {
     Ok(menu)
 }
 
-/// Isi tray yang diturunkan dari model (dihitung dulu supaya model tidak dipinjam saat `App` diubah).
+/// Tray contents derived from the model (computed up front so the model isn't borrowed
+/// while `App` is mutated).
 pub struct TrayView {
     items: Vec<Option<Entry>>,
     rgb: u32,
@@ -230,14 +231,14 @@ pub fn view(m: &AppModel) -> TrayView {
     }
 }
 
-/// Paksa menu dibangun ulang (muda mengubah centang sendiri saat item diklik).
+/// Forces the menu to be rebuilt (muda toggles the check mark itself when an item is clicked).
 pub fn invalidate(cx: &mut App) {
     if cx.try_global::<TrayState>().is_some() {
         cx.global_mut::<TrayState>().menu_key.clear();
     }
 }
 
-/// Samakan menu, tooltip, dan warna ikon dengan state model. Murah bila tidak ada perubahan.
+/// Syncs the menu, tooltip, and icon color with the model state. Cheap when nothing changed.
 pub fn sync(v: TrayView, cx: &mut App) {
     let Some(state) = cx.try_global::<TrayState>() else {
         return;
@@ -256,7 +257,7 @@ pub fn sync(v: TrayView, cx: &mut App) {
     if menu_changed {
         match build(&items) {
             Ok(menu) => state.icon.set_menu(Some(Box::new(menu))),
-            Err(e) => tracing::warn!("menu tray: {e}"),
+            Err(e) => tracing::warn!("tray menu: {e}"),
         }
         let _ = state.icon.set_tooltip(Some(tooltip));
         state.menu_key = k;
@@ -266,7 +267,7 @@ pub fn sync(v: TrayView, cx: &mut App) {
             Ok(i) => {
                 let _ = state.icon.set_icon(Some(i));
             }
-            Err(e) => tracing::warn!("ikon tray: {e}"),
+            Err(e) => tracing::warn!("tray icon: {e}"),
         }
         state.icon_rgb = rgb;
     }

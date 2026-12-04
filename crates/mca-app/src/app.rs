@@ -1,7 +1,7 @@
-//! Jendela, event loop, dan penyambung tray/hotkey ↔ model.
+//! Windows, the event loop, and the tray/hotkey ↔ model glue.
 //!
-//! State aplikasi hidup di `AppModel` (bukan di jendela): menutup jendela utama
-//! hanya menghapus jendelanya; aplikasi tetap di tray (`QuitMode::Explicit`).
+//! App state lives in `AppModel` (not in the window): closing the main window only
+//! removes the window; the app stays in the tray (`QuitMode::Explicit`).
 
 use async_channel::Receiver;
 use gpui_kit::*;
@@ -32,7 +32,7 @@ impl AppHandle {
     }
 }
 
-/// Jalankan event loop: semua `UiEvent` diproses di main thread.
+/// Runs the event loop: every `UiEvent` is processed on the main thread.
 pub fn run_event_loop(rx: Receiver<UiEvent>, cx: &mut App) {
     cx.spawn(async move |cx| {
         while let Ok(ev) = rx.recv().await {
@@ -42,7 +42,7 @@ pub fn run_event_loop(rx: Receiver<UiEvent>, cx: &mut App) {
     .detach();
 }
 
-/// Tray, hotkey, dan menu mengikuti model setiap kali model berubah.
+/// The tray, hotkeys, and menu follow the model whenever it changes.
 pub fn observe_model(cx: &mut App) {
     let model = cx.global::<AppHandle>().model.clone();
     cx.observe(&model, |model, cx| {
@@ -96,7 +96,7 @@ pub fn dispatch(ev: UiEvent, cx: &mut App) {
                     }
                 }
             }
-            // Bangun ulang menu walau model tidak berubah (centang muda).
+            // Rebuild the menu even if the model didn't change (muda's check marks).
             model.update(cx, |_, cx| cx.notify());
         }
         UiEvent::Hotkey(id) => match hotkeys::action(id, cx) {
@@ -105,9 +105,9 @@ pub fn dispatch(ev: UiEvent, cx: &mut App) {
             None => {}
         },
         other => {
-            // Butuh keputusan / input pengguna → tampilkan jendela utama. Saat menunggu
-            // login (`AddWaiting`) jendela tidak dimunculkan supaya fokus tetap di jendela
-            // Claude tempat pengguna login.
+            // Needs a user decision / input → show the main window. While waiting for
+            // login (`AddWaiting`) the window is not raised so focus stays on the Claude
+            // window where the user is logging in.
             let needs_window = matches!(
                 other,
                 UiEvent::QuitTimedOut { .. }
@@ -159,7 +159,7 @@ pub fn show_main(cx: &mut App) {
             let _ = handle.update(cx, |_, window, _| focus::bring_to_front(window));
             cx.activate(true);
         }
-        Err(e) => tracing::error!("jendela utama tidak bisa dibuka: {e:#}"),
+        Err(e) => tracing::error!("cannot open the main window: {e:#}"),
     }
 }
 
@@ -192,6 +192,6 @@ pub fn show_quick(cx: &mut App) {
             let _ = handle.update(cx, |_, window, _| focus::bring_to_front(window));
             cx.activate(true);
         }
-        Err(e) => tracing::error!("quick switcher tidak bisa dibuka: {e:#}"),
+        Err(e) => tracing::error!("cannot open the quick switcher: {e:#}"),
     }
 }

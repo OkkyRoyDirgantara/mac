@@ -1,14 +1,14 @@
-//! Pemilih cepat: popup kecil (hotkey global / tray). Ketik untuk menyaring,
-//! panah atas/bawah memilih, Enter membuka, Esc atau klik di luar menutup.
+//! Quick switcher: a small popup (global hotkey / tray). Type to filter, up/down arrows
+//! select, Enter opens, Esc or clicking outside closes.
 
-use gpui_kit::component::input::{Input, InputEvent, InputState};
+use gpui_kit::component::input::{InputEvent, InputState};
 use gpui_kit::component::kbd::Kbd;
 use gpui_kit::component::{ActiveTheme, h_flex, v_flex};
 use gpui_kit::prelude::*;
 use gpui_kit::*;
 use mca_core::{ProfileColor, ProfileId};
 
-use super::{monogram, muted, note};
+use super::{field, monogram, muted, note};
 use crate::model::{AppModel, UiEvent};
 
 pub struct QuickView {
@@ -54,7 +54,7 @@ impl QuickView {
         input.update(cx, |s, cx| s.focus(window, cx));
         let ix = {
             let m = model.read(cx);
-            // Mulai dari profil berikutnya setelah yang aktif: hotkey + Enter = berpindah cepat.
+            // Start at the profile after the active one: hotkey + Enter = quick switch.
             let swap: Vec<_> = m.snap.profiles.iter().collect();
             swap.iter()
                 .position(|p| m.is_active(p.id))
@@ -189,7 +189,7 @@ impl Render for QuickView {
             .border_1()
             .border_color(theme.border)
             .capture_key_down(cx.listener(Self::on_key))
-            .child(Input::new(&self.input))
+            .child(field(&self.input))
             .when_some(busy, |d, b| d.child(note(format!("{b}…"), cx).px_1()))
             .child(
                 div()

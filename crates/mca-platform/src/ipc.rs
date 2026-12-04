@@ -1,5 +1,5 @@
-//! Single instance + IPC app ↔ CLI lewat local socket (`interprocess`).
-//! Named pipe di Windows, unix socket di macOS. Nama unik per user.
+//! Single instance + app ↔ CLI IPC over a local socket (`interprocess`).
+//! Named pipe on Windows, unix socket on macOS. The name is unique per user.
 
 use std::io::{BufRead, BufReader, Write};
 
@@ -18,14 +18,14 @@ fn socket_name() -> String {
     format!("mca-{}.sock", &hex::encode(h)[..12])
 }
 
-/// Server IPC milik GUI. `None` bila instance lain sudah memegang nama ini.
+/// The GUI's IPC server. `None` if another instance already holds this name.
 pub struct IpcServer {
     listener: Listener,
 }
 
 impl IpcServer {
-    /// `overwrite`: hapus socket basi (unix) — hanya bila `send` sudah memastikan
-    /// tidak ada instance yang mendengarkan.
+    /// `overwrite`: remove a stale socket (unix) — only when `send` has already confirmed
+    /// that no instance is listening.
     pub fn bind(overwrite: bool) -> std::io::Result<Option<Self>> {
         let name = socket_name().to_ns_name::<GenericNamespaced>()?;
         match ListenerOptions::new()
@@ -39,8 +39,8 @@ impl IpcServer {
         }
     }
 
-    /// Layani koneksi di thread pemanggil (blocking). `handle` menerima request dan
-    /// fungsi untuk mengirim respons (boleh dipanggil berkali-kali untuk progres).
+    /// Serve connections on the calling thread (blocking). `handle` receives the request and
+    /// a function for sending responses (may be called repeatedly for progress).
     pub fn serve(self, mut handle: impl FnMut(Request, &mut dyn FnMut(Response))) {
         for conn in self.listener.incoming().filter_map(Result::ok) {
             let mut reader = BufReader::new(conn);
@@ -61,8 +61,8 @@ impl IpcServer {
     }
 }
 
-/// Kirim request ke GUI yang sedang berjalan. `Ok(None)` bila GUI tidak berjalan.
-/// `on_response` dipanggil untuk setiap baris respons sampai koneksi ditutup.
+/// Send a request to the running GUI. `Ok(None)` if the GUI is not running.
+/// `on_response` is called for every response line until the connection is closed.
 pub fn send(req: Request, mut on_response: impl FnMut(Response)) -> std::io::Result<Option<()>> {
     let name = socket_name().to_ns_name::<GenericNamespaced>()?;
     let mut stream = match Stream::connect(name) {

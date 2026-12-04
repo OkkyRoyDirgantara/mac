@@ -1,7 +1,7 @@
-//! Snapshot pra-switch (`backups/<UTC>-<switch-id>/`) dan rollback.
+//! Pre-switch snapshots (`backups/<UTC>-<switch-id>/`) and rollback.
 //!
-//! Snapshot menyimpan semua path yang bisa disentuh restore, termasuk catatan
-//! path mana yang *tidak ada* sebelum switch (supaya rollback juga menghapusnya).
+//! A snapshot stores every path restore can touch, including a record of which
+//! paths did *not exist* before the switch (so rollback removes them too).
 
 use std::path::{Path, PathBuf};
 
@@ -27,7 +27,7 @@ pub struct SnapshotMeta {
     pub switch_id: String,
     pub data_dir: PathBuf,
     pub layout_id: String,
-    /// UUID akun live saat snapshot (terpotong untuk tampilan).
+    /// Live account UUID at snapshot time (truncated for display).
     #[serde(default)]
     pub live_account: Option<String>,
     pub entries: Vec<SnapEntry>,
@@ -37,7 +37,7 @@ fn io(path: &Path) -> impl FnOnce(std::io::Error) -> VaultError + '_ {
     move |e| VaultError::io(path, e)
 }
 
-/// Nama folder snapshot: `20261203T101500Z-<switch-id 8>`.
+/// Snapshot folder name: `20261203T101500Z-<switch-id 8>`.
 pub fn snapshot_dir_name(now: DateTime<Utc>, switch_id: &str) -> String {
     format!(
         "{}-{}",
@@ -102,8 +102,8 @@ pub fn read_meta(snapshot: &Path) -> Result<SnapshotMeta, VaultError> {
     serde_json::from_slice(&bytes).map_err(|e| VaultError::Corrupt(format!("snapshot.json: {e}")))
 }
 
-/// Kembalikan data dir ke kondisi snapshot (rollback). Path yang tidak ada saat
-/// snapshot dihapus.
+/// Return the data dir to the snapshot state (rollback). Paths that did not exist at
+/// snapshot time are removed.
 pub fn restore(snapshot: &Path, data_dir: &Path) -> Result<(), VaultError> {
     let meta = read_meta(snapshot)?;
     for e in &meta.entries {
@@ -125,7 +125,7 @@ pub fn restore(snapshot: &Path, data_dir: &Path) -> Result<(), VaultError> {
     Ok(())
 }
 
-/// Daftar snapshot, terbaru dulu.
+/// List snapshots, newest first.
 pub fn list(backups_dir: &Path) -> Vec<(PathBuf, SnapshotMeta)> {
     let mut out: Vec<_> = std::fs::read_dir(backups_dir)
         .into_iter()
@@ -138,8 +138,8 @@ pub fn list(backups_dir: &Path) -> Vec<(PathBuf, SnapshotMeta)> {
     out
 }
 
-/// Simpan `keep` snapshot terbaru, hapus sisanya. Snapshot yang dipakai journal aktif
-/// (`protect`) tidak pernah dihapus.
+/// Keep the `keep` newest snapshots, delete the rest. The snapshot used by the active journal
+/// (`protect`) is never deleted.
 pub fn prune(backups_dir: &Path, keep: usize, protect: Option<&Path>) -> Result<usize, VaultError> {
     let mut removed = 0;
     for (path, _) in list(backups_dir).into_iter().skip(keep.max(1)) {

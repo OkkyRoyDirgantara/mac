@@ -1,7 +1,7 @@
-//! Implementasi macOS (lihat `docs/03-arsitektur.md` §4).
+//! macOS implementation (see `docs/03-architecture.md` §4).
 //!
-//! Status: dikompilasi untuk target macOS, tetapi belum diuji di Mac sungguhan
-//! (spike S2/S6/S8). Bundle id dan nama item Keychain diverifikasi saat spike.
+//! Status: compiles for the macOS target, but not yet tested on a real Mac
+//! (spikes S2/S6/S8). The bundle id and Keychain item names are verified during the spikes.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -30,8 +30,8 @@ fn os(e: impl std::fmt::Display) -> HostError {
 
 type PlistKey = (PathBuf, String, Option<std::time::SystemTime>);
 
-/// Nilai `Info.plist` lewat `defaults read`, di-cache per mtime file (watcher memanggil
-/// `detect` tiap beberapa detik; update aplikasi mengubah mtime sehingga cache segar).
+/// `Info.plist` value via `defaults read`, cached per file mtime (the watcher calls
+/// `detect` every few seconds; an app update changes the mtime, so the cache stays fresh).
 fn plist_value(app: &Path, key: &str) -> Option<String> {
     static CACHE: Mutex<Option<HashMap<PlistKey, Option<String>>>> = Mutex::new(None);
     let plist = app.join("Contents").join("Info.plist");
@@ -104,7 +104,7 @@ impl ClaudeHost for MacHost {
         timeout: Duration,
     ) -> Result<QuitOutcome, HostError> {
         let pid = inst.pid as i32;
-        // NSRunningApplication.terminate() = Apple Event "quit", sama seperti Cmd+Q.
+        // NSRunningApplication.terminate() = the "quit" Apple Event, same as Cmd+Q.
         let sent = NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
             .map(|app| app.terminate())
             .unwrap_or(false);
@@ -163,11 +163,11 @@ impl ClaudeHost for MacHost {
     }
 }
 
-/// Fingerprint = hash atribut item Keychain "Claude Safe Storage" (akun, layanan, tanggal
-/// dibuat). Secret tidak dibaca (`security` tanpa `-w`/`-g`).
+/// Fingerprint = hash of the "Claude Safe Storage" Keychain item's attributes (account,
+/// service, creation date). The secret is not read (`security` without `-w`/`-g`).
 pub struct MacKeys;
 
-/// Fingerprint terakhir + waktunya; `security` tidak dipanggil lebih sering dari ini.
+/// Last fingerprint + its timestamp; `security` is not called more often than this.
 const FINGERPRINT_TTL: Duration = Duration::from_secs(30);
 type CachedFingerprint = (Instant, Option<mca_core::Fingerprint>);
 static FINGERPRINT_CACHE: Mutex<Option<CachedFingerprint>> = Mutex::new(None);
@@ -229,7 +229,7 @@ impl CliEnv for MacCliEnv {
         crate::paths::home()
     }
 
-    /// Ditulis ke `~/.config/mca/env`; shell membaca lewat `eval "$(mca env)"`.
+    /// Written to `~/.config/mca/env`; the shell reads it via `eval "$(mca env)"`.
     fn set_default_config_dir(&self, dir: Option<&Path>) -> Result<(), HostError> {
         let p = env_file();
         match dir {

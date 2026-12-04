@@ -1,4 +1,4 @@
-//! Protokol IPC app ↔ CLI (§15): JSON lines berversi. Tidak ada perintah yang menerima path bebas.
+//! App ↔ CLI IPC protocol (§15): versioned JSON lines. No command accepts an arbitrary path.
 
 use serde::{Deserialize, Serialize};
 
@@ -9,16 +9,16 @@ pub const PROTOCOL_VERSION: u32 = 1;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
 pub enum Request {
-    /// Tampilkan jendela utama (instance kedua GUI).
+    /// Show the main window (second GUI instance).
     Show,
-    /// Tampilkan quick switcher.
+    /// Show the quick switcher.
     QuickSwitcher,
-    /// Switch ke profil; progres dikirim sebagai `Progress` lalu `Done`/`Error`.
+    /// Switch to a profile; progress is sent as `Progress`, then `Done`/`Error`.
     Switch {
         profile_id: ProfileId,
     },
     Status,
-    /// Muat ulang profil/settings dari disk (setelah CLI mengubahnya).
+    /// Reload profiles/settings from disk (after the CLI changed them).
     Reload,
 }
 
@@ -61,7 +61,7 @@ impl<T: Serialize> Envelope<T> {
     }
 
     pub fn to_line(&self) -> String {
-        let mut s = serde_json::to_string(self).expect("IPC serialisasi");
+        let mut s = serde_json::to_string(self).expect("IPC serialization");
         s.push('\n');
         s
     }

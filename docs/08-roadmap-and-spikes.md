@@ -28,7 +28,14 @@ Spikes are done with test accounts, preferably in a VM or a separate OS user, wi
 - Main window closed → the app stays alive (`QuitMode::Explicit`); it is recreated from the tray/hotkey/a second instance and brought to the front with `SetForegroundWindow` (HWND via `raw-window-handle`) after the second instance calls `AllowSetForegroundWindow`.
 - Quick switcher = a `WindowKind::PopUp` window (on Windows: `WS_EX_TOOLWINDOW | WS_EX_TOPMOST`, no taskbar button) that closes when it loses focus.
 - RAM (debug build): ±67 MB working set in the tray, ±105 MB (64 MB private) with the window open; idle CPU ±0.07% with a 2.5-second polling watcher. Release build not measured yet.
-- macOS **not yet**: `gpui-pre-apple` compiles Metal shaders in its build script, so the GUI cannot be cross-checked from Windows. Verification goes through the `macos-latest` job in CI and manual testing on a Mac.
+- macOS: `gpui-pre-apple` compiles Metal shaders in its build script, so the GUI cannot be cross-checked from Windows. See the macOS results below.
+
+### S8 results (macOS 27, Apple Silicon, 2026-12-04)
+
+- Builds with Rust 1.100.0 and **full Xcode + Metal Toolchain** (Xcode 26.4); the Command Line Tools alone have no `metal`. fmt, clippy `-D warnings`, and all tests pass.
+- Release build from the DMG: starts as an *Accessory* app (no Dock icon), main window, quick switcher (`--quick` from a second instance), single instance + IPC from the CLI, quits cleanly on a Quit Apple Event. RAM ±90–115 MB, idle CPU ±0.3–1.2% with the window open (one process snapshot costs ±4–6 ms; the watcher polls every 2.5 s). Tray icon and the ⌘⌥C hotkey still need a visual check.
+- Claude Desktop 18.19841.1: bundle id `com.anthropic.claudefordesktop` confirmed. Its `chrome_crashpad_handler` runs without `--type=` with launchd as parent; process matching on macOS therefore only accepts `Contents/MacOS/Claude` (before, it was counted as a second main instance, and since it is not an app that can be asked to quit, opening a profile while the main Claude ran would have failed).
+- `NSRunningApplication.terminate()` works from a binary signed with the hardened runtime and no entitlements, so notarization needs no Apple Events entitlement.
 
 ### Implementation status
 
@@ -88,7 +95,7 @@ The code for Phases 1–3 and part of Phase 4 (export/import) is written and pas
 | Final name & icon | "Multi Account Claude" (working name) or another neutral name without trademarks | Before Phase 4 |
 | License | MIT OR Apache-2.0 (common in the Rust ecosystem) / proprietary | Before the repo goes public |
 | Distribution channels | GitHub Releases only / + winget + Homebrew cask | Phase 4 |
-| Minimum macOS version | 13+ (target), depending on GPUI | After S8 |
+| ~~Minimum macOS version~~ | **Decided: 13.0** (`LSMinimumSystemVersion`, `MACOSX_DEPLOYMENT_TARGET`); GPUI's shaders need 12.0+. Only tested on macOS 27 so far | Done |
 | Squirrel support | Keep supporting it or MSIX only | After S5 (if Anthropic stops distributing Squirrel) |
 | Default artifact tier | `minimal` or `full` | After S4 |
 | ~~Toolchain~~ | **Decided: 1.100.0** (gpui-pre-macros 0.3.15 does not compile on 1.99.1) | Done |

@@ -80,7 +80,10 @@ impl ClaudeHost for MacHost {
             .map(|app| ClaudeInstall {
                 kind: InstallKind::MacApp,
                 version: plist_value(&app, "CFBundleShortVersionString"),
-                exe: app.join("Contents").join("MacOS").join("Claude"),
+                // Process matching compares against this exact path (see `instances`).
+                exe: app.join("Contents").join("MacOS").join(
+                    plist_value(&app, "CFBundleExecutable").unwrap_or_else(|| "Claude".into()),
+                ),
                 bundle_id: plist_value(&app, "CFBundleIdentifier")
                     .or(Some(DEFAULT_BUNDLE_ID.into())),
                 install_dir: app,
@@ -91,9 +94,12 @@ impl ClaudeHost for MacHost {
     }
 
     fn instances(&self, install: &ClaudeInstall) -> Result<Vec<ClaudeInstance>, HostError> {
+        // Only `Contents/MacOS/Claude` is Claude itself; helpers and the crash reporter live
+        // in the same bundle.
         Ok(procs::claude_instances(
             &procs::snapshot(),
             &install.install_dir,
+            Some(&install.exe),
         ))
     }
 
@@ -109,14 +115,17 @@ impl ClaudeHost for MacHost {
             .map(|app| app.terminate())
             .unwrap_or(false);
         if !sent {
+            // Already gone between listing and quitting (e.g. it was closed by hand).
+            if !procs::is_alive(inst.pid) {
+                return Ok(QuitOutcome::Exited);
+            }
             return Err(HostError::Os(format!(
                 "tidak bisa mengirim quit ke pid {pid}"
             )));
         }
         let deadline = Instant::now() + timeout;
         loop {
-            let alive = procs::snapshot().iter().any(|p| p.pid == inst.pid);
-            if !alive {
+            if !procs::is_alive(inst.pid) {
                 return Ok(QuitOutcome::Exited);
             }
             if Instant::now() > deadline {
@@ -130,7 +139,7 @@ impl ClaudeHost for MacHost {
         let ok = NSRunningApplication::runningApplicationWithProcessIdentifier(inst.pid as i32)
             .map(|app| app.forceTerminate())
             .unwrap_or(false);
-        if ok {
+        if ok || !procs::is_alive(inst.pid) {
             Ok(())
         } else {
             Err(HostError::Os("forceTerminate gagal".into()))

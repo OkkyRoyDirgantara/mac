@@ -35,13 +35,15 @@ winresource = "0.1"
 
 # Windows installer (NSIS, per-user, no admin): `cargo packager --release -p mca-app`.
 # Paths are relative to this crate's folder. See docs/09-release.md.
+# macOS does not use cargo-packager: scripts/package-macos.sh + packaging/macos/Info.plist
+# (keep `identifier` below and CFBundleIdentifier there in sync).
 [package.metadata.packager]
 product-name = "Multi Account Claude"
 identifier = "io.github.okkyroydirgantara.multi-account-claude"
 description = "Quickly switch Claude Desktop accounts (unofficial app)"
 publisher = "Okky Roy Dirgantara"
 authors = ["Okky Roy Dirgantara"]
-homepage = "https://github.com/OkkyRoyDirgantara/multi-account-claude"
+homepage = "https://github.com/OkkyRoyDirgantara/mac"
 copyright = "Unofficial app, not affiliated with Anthropic."
 category = "Utility"
 formats = ["nsis"]

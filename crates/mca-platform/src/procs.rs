@@ -48,6 +48,21 @@ pub fn snapshot() -> Vec<Proc> {
         .collect()
 }
 
+/// Whether `pid` still runs (a zombie counts as gone). Cheaper than a full [`snapshot`].
+pub fn is_alive(pid: u32) -> bool {
+    let Ok(mut sys) = System::new() else {
+        return false;
+    };
+    let pid = sysinfo::Pid::from_u32(pid);
+    sys.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&[pid]),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    sys.process(pid)
+        .is_some_and(|p| p.status() != sysinfo::ProcessStatus::Zombie)
+}
+
 pub fn is_under(path: &Path, dir: &Path) -> bool {
     let p = normalize_for_compare(path);
     let d = normalize_for_compare(dir);
@@ -68,22 +83,45 @@ pub fn user_data_dir_arg(cmd: &[String]) -> Option<PathBuf> {
     None
 }
 
+/// Crash reporter shipped inside the install folder. On macOS `chrome_crashpad_handler` is a
+/// separate executable that runs without `--type=` and is re-parented to launchd (pid 1), one
+/// per Claude instance. It is not a Claude window and cannot be asked to quit.
+fn is_crash_handler(p: &Proc) -> bool {
+    p.exe.as_deref().and_then(Path::file_name).is_some_and(|n| {
+        n.to_string_lossy()
+            .to_lowercase()
+            .contains("crashpad_handler")
+    })
+}
+
 /// Claude Desktop main processes of the install in `install_dir`.
-pub fn claude_instances(procs: &[Proc], install_dir: &Path) -> Vec<ClaudeInstance> {
+///
+/// `main_exe`: the app's main executable, when it is known exactly (macOS:
+/// `Claude.app/Contents/MacOS/Claude`). A macOS bundle keeps all its helpers inside the
+/// install folder (`Contents/Frameworks/…`), so there only that one file counts as Claude.
+pub fn claude_instances(
+    procs: &[Proc],
+    install_dir: &Path,
+    main_exe: Option<&Path>,
+) -> Vec<ClaudeInstance> {
+    let main_exe = main_exe.map(normalize_for_compare);
+    let is_main = |p: &Proc| {
+        p.exe.as_deref().is_some_and(|e| {
+            is_under(e, install_dir)
+                && main_exe
+                    .as_deref()
+                    .is_none_or(|m| normalize_for_compare(e) == m)
+        }) && !p.cmd.iter().any(|a| a.starts_with("--type="))
+            && !is_crash_handler(p)
+    };
     procs
         .iter()
-        .filter(|p| p.exe.as_deref().is_some_and(|e| is_under(e, install_dir)))
-        .filter(|p| !p.cmd.iter().any(|a| a.starts_with("--type=")))
+        .filter(|p| is_main(p))
         .filter(|p| {
-            // Child processes with the same exe (e.g. crashpad) have a parent from the same
-            // install.
-            !p.parent.is_some_and(|pp| {
-                procs.iter().any(|q| {
-                    q.pid == pp
-                        && q.exe.as_deref().is_some_and(|e| is_under(e, install_dir))
-                        && !q.cmd.iter().any(|a| a.starts_with("--type="))
-                })
-            })
+            // Child processes with the same exe have a parent that is itself a Claude main
+            // process.
+            !p.parent
+                .is_some_and(|pp| procs.iter().any(|q| q.pid == pp && is_main(q)))
         })
         .map(|p| ClaudeInstance {
             pid: p.pid,
@@ -223,11 +261,94 @@ mod tests {
 
     #[test]
     fn desktop_matched_by_path_not_name() {
-        let inst = claude_instances(&sample(), Path::new(INSTALL));
+        let inst = claude_instances(&sample(), Path::new(INSTALL), None);
         let pids: Vec<_> = inst.iter().map(|i| i.pid).collect();
         assert_eq!(pids, vec![20, 30]);
         assert_eq!(inst[0].data_dir, None);
         assert!(inst[1].data_dir.as_ref().unwrap().ends_with("instances/a"));
+    }
+
+    const MAC_APP: &str = "/Applications/Claude.app";
+    const MAC_EXE: &str = "/Applications/Claude.app/Contents/MacOS/Claude";
+    const MAC_CRASHPAD: &str = "/Applications/Claude.app/Contents/Frameworks/Electron Framework.framework/Helpers/chrome_crashpad_handler";
+    const MAC_PROFILE: &str = "/Users/u/Library/Application Support/MultiAccountClaude/instances/a";
+
+    /// Process tree of Claude Desktop 18.19841.1 on macOS (observed), plus a Launcher profile.
+    fn mac_sample() -> Vec<Proc> {
+        let helper = "/Applications/Claude.app/Contents/Frameworks/Claude Helper.app/Contents/MacOS/Claude Helper";
+        let renderer = "/Applications/Claude.app/Contents/Frameworks/Claude Helper (Renderer).app/Contents/MacOS/Claude Helper (Renderer)";
+        let profile_arg = format!("--user-data-dir={MAC_PROFILE}");
+        let profile_db = format!("--database={MAC_PROFILE}/Crashpad");
+        vec![
+            // Default instance + its crash reporter (re-parented to launchd, no --type=)
+            proc(100, Some(1), "Claude", MAC_EXE, &[MAC_EXE]),
+            proc(
+                101,
+                Some(1),
+                "chrome_crashpad_handler",
+                MAC_CRASHPAD,
+                &[
+                    MAC_CRASHPAD,
+                    "--no-rate-limit",
+                    "--database=/Users/u/Library/Application Support/Claude/Crashpad",
+                ],
+            ),
+            proc(
+                102,
+                Some(100),
+                "Claude Helper",
+                helper,
+                &[helper, "--type=gpu-process"],
+            ),
+            proc(
+                103,
+                Some(100),
+                "Claude Helper (Renderer)",
+                renderer,
+                &[renderer, "--type=renderer"],
+            ),
+            // Launcher profile + its own crash reporter
+            proc(200, Some(1), "Claude", MAC_EXE, &[MAC_EXE, &profile_arg]),
+            proc(
+                201,
+                Some(1),
+                "chrome_crashpad_handler",
+                MAC_CRASHPAD,
+                &[MAC_CRASHPAD, &profile_db],
+            ),
+            // Claude Code CLI
+            proc(
+                300,
+                Some(1),
+                "claude",
+                "/Users/u/.local/bin/claude",
+                &["claude"],
+            ),
+        ]
+    }
+
+    #[test]
+    fn mac_crash_reporter_is_not_an_instance() {
+        for main_exe in [Some(Path::new(MAC_EXE)), None] {
+            let inst = claude_instances(&mac_sample(), Path::new(MAC_APP), main_exe);
+            let pids: Vec<_> = inst.iter().map(|i| i.pid).collect();
+            assert_eq!(pids, vec![100, 200], "main_exe = {main_exe:?}");
+            assert_eq!(inst[0].data_dir, None);
+            assert_eq!(inst[1].data_dir.as_deref(), Some(Path::new(MAC_PROFILE)));
+        }
+    }
+
+    #[test]
+    fn mac_only_the_main_executable_counts() {
+        // A bundle helper without --type= that outlives Claude must not become "Claude".
+        let mut procs = mac_sample();
+        let stray = "/Applications/Claude.app/Contents/Resources/bin/some-helper";
+        procs.push(proc(400, Some(1), "some-helper", stray, &[stray]));
+        let pids: Vec<_> = claude_instances(&procs, Path::new(MAC_APP), Some(Path::new(MAC_EXE)))
+            .iter()
+            .map(|i| i.pid)
+            .collect();
+        assert_eq!(pids, vec![100, 200]);
     }
 
     #[test]

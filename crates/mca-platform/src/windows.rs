@@ -214,6 +214,7 @@ impl ClaudeHost for WinHost {
         Ok(procs::claude_instances(
             &procs::snapshot(),
             &install.install_dir,
+            None,
         ))
     }
 

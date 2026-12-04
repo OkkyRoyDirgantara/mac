@@ -111,6 +111,12 @@ known = ["config.json", "claude_desktop_config.json", "Local State", "Preference
 id = "macos"
 platform = "macos"
 installs = ["MacApp"]
+# 18.19841.1 (Apple Silicon, 2026-12-04): key names checked without reading values. Present:
+# `oauth:tokenCacheV2`, `lastKnownAccountUuid`, `bootSideSessions.accountUuid`, `Cookies` at the
+# root (not under Network/), empty `Cookies-journal`. Absent: `config.json.journal`,
+# `oauth:tokenCache`, `oauth:staleSessionLatch` (optional keys), `lastQuitCleanup` while running.
+# The layout below still matches, but Swap mode has not been run on version 18 here (spikes
+# S1–S5), so the range is unchanged and Swap is refused on 18.x. Launcher mode is not affected.
 claude_version = ">=0.7.0, <7.0.0"
 
 [layout.minimal]

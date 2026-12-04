@@ -1,0 +1,36 @@
+[package]
+name = "mca-platform"
+description = "Multi Account Claude — implementasi trait host per OS (Windows/macOS)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+mca-core.workspace = true
+sysinfo.workspace = true
+directories.workspace = true
+interprocess.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zeroize.workspace = true
+tracing.workspace = true
+keyring = { version = "4.2", default-features = false, features = ["v1"] }
+getrandom = "0.3"
+semver.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+junction = "2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = "0.3"
+objc2-app-kit = { version = "0.3", features = ["NSRunningApplication", "NSWorkspace"] }
+security-framework = "3"
+
+[dev-dependencies]
+tempfile.workspace = true

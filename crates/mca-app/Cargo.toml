@@ -1,0 +1,65 @@
+[package]
+name = "mca-app"
+description = "Multi Account Claude — aplikasi GUI (GPUI + tray + hotkey)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mca-app"
+path = "src/main.rs"
+
+[dependencies]
+mca-core.workspace = true
+mca-platform.workspace = true
+gpui-kit.workspace = true
+tray-icon.workspace = true
+global-hotkey.workspace = true
+auto-launch.workspace = true
+async-channel.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+raw-window-handle = "0.6"
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[build-dependencies]
+winresource = "0.1"
+
+# Installer Windows (NSIS, per-user tanpa admin): `cargo packager --release -p mca-app`.
+# Path relatif terhadap folder crate ini. Lihat docs/09-rilis.md.
+[package.metadata.packager]
+product-name = "Multi Account Claude"
+identifier = "io.github.okkyroydirgantara.multi-account-claude"
+description = "Pindah akun Claude Desktop dengan cepat (aplikasi tidak resmi)"
+publisher = "Okky Roy Dirgantara"
+authors = ["Okky Roy Dirgantara"]
+homepage = "https://github.com/OkkyRoyDirgantara/multi-account-claude"
+copyright = "Aplikasi tidak resmi, tidak berafiliasi dengan Anthropic."
+category = "Utility"
+formats = ["nsis"]
+out-dir = "../../dist"
+before-packaging-command = "cargo build --release -p mca-app -p mca-cli"
+icons = ["../../assets/icons/app.ico", "../../assets/icons/app.png"]
+binaries = [
+  { path = "mca-app", main = true },
+  { path = "mca", main = false },
+]
+
+[package.metadata.packager.nsis]
+installMode = "currentUser"
+installer-icon = "../../assets/icons/app.ico"
+sidebar-image = "../../packaging/windows/sidebar.bmp"
+header-image = "../../packaging/windows/header.bmp"
+languages = ["Indonesian", "English"]
+customLanguageFiles = { Indonesian = "../../packaging/windows/Indonesian.nsh" }
+# Kotak centang "Hapus data aplikasi" saat uninstall (tidak dicentang secara bawaan):
+# daftar akun, login tersimpan, log, dan folder Claude milik akun "folder sendiri".
+appdata-paths = ['$LOCALAPPDATA\MultiAccountClaude', '$PROFILE\.multi-account-claude']

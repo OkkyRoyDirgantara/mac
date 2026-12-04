@@ -1,0 +1,137 @@
+# Lokasi artefak login Claude Desktop per platform/jenis instalasi.
+# File ini di-embed ke binary. Salinan di <folder app>/auth_manifest.toml (bila ada)
+# menimpanya, sehingga penyesuaian untuk versi Claude baru tidak perlu rilis ulang.
+#
+# Aturan path: selalu relatif terhadap data dir Claude, memakai "/", tanpa "..".
+# Lihat docs/03-arsitektur.md §7.
+#
+# Rentang versi (MSIX Claude-Data) yang teramati di mesin pengembang:
+# - 6.28899.6 pada 2026-11-24.
+# - 18.35363.0 pada 2026-12-04: nama key dicek (tanpa membaca nilai): `oauth:tokenCacheV2`,
+#   `lastKnownAccountUuid`, `bootSideSessions.accountUuid`, `Network/Cookies` masih ada;
+#   key baru `oauth:staleSessionLatch` (blob terenkripsi, ikut ditukar per akun);
+#   `lastQuitCleanup` tidak ada saat Claude berjalan (hanya dicek bila ada).
+# Perlebar hanya setelah diuji (lihat docs/08 spike S1–S5). Layout lain belum dicek
+# dengan versi 18 sehingga rentangnya belum diubah.
+
+schema = 1
+
+# ---------------------------------------------------------------------------
+[[layout]]
+id = "windows-msix-claude-data"
+platform = "windows"
+installs = ["MsixClaudeData"]
+claude_version = ">=3.1623.0, <19.0.0"
+
+[layout.minimal]
+config_file = "config.json"
+config_journal = "config.json.journal"
+config_keys = ["oauth:tokenCacheV2", "oauth:tokenCache", "oauth:staleSessionLatch", "lastKnownAccountUuid"]
+identity_key = "lastKnownAccountUuid"
+files = ["Network/Cookies"]
+delete_on_restore = ["config.json.journal", "Network/Cookies-journal"]
+must_be_empty_on_capture = ["Network/Cookies-journal"]
+
+[layout.full]
+dirs = ["Local Storage", "IndexedDB", "Session Storage", "WebStorage"]
+
+[layout.verify]
+fields = ["bootSideSessions.accountUuid"]
+clean_quit_field = "lastQuitCleanup"
+
+[layout.never_copy]
+paths = ["ant-did", "ant-device-registry.json", "cowork-*", "claude-code", "*Cache*", "Crashpad"]
+
+[layout.drift_scan]
+globs = ["*.json"]
+known = ["config.json", "claude_desktop_config.json", "Local State", "Preferences"]
+
+# ---------------------------------------------------------------------------
+[[layout]]
+id = "windows-msix-legacy"
+platform = "windows"
+installs = ["MsixLegacy"]
+claude_version = ">=0.9.0, <7.0.0"
+
+[layout.minimal]
+config_file = "config.json"
+config_journal = "config.json.journal"
+config_keys = ["oauth:tokenCacheV2", "oauth:tokenCache", "oauth:staleSessionLatch", "lastKnownAccountUuid"]
+identity_key = "lastKnownAccountUuid"
+files = ["Network/Cookies"]
+delete_on_restore = ["config.json.journal", "Network/Cookies-journal"]
+must_be_empty_on_capture = ["Network/Cookies-journal"]
+
+[layout.full]
+dirs = ["Local Storage", "IndexedDB", "Session Storage", "WebStorage"]
+
+[layout.verify]
+fields = ["bootSideSessions.accountUuid"]
+clean_quit_field = "lastQuitCleanup"
+
+[layout.never_copy]
+paths = ["ant-did", "ant-device-registry.json", "cowork-*", "claude-code", "*Cache*", "Crashpad"]
+
+[layout.drift_scan]
+globs = ["*.json"]
+known = ["config.json", "claude_desktop_config.json", "Local State", "Preferences"]
+
+# ---------------------------------------------------------------------------
+[[layout]]
+id = "windows-squirrel"
+platform = "windows"
+installs = ["Squirrel"]
+claude_version = ">=0.7.0, <7.0.0"
+
+[layout.minimal]
+config_file = "config.json"
+config_journal = "config.json.journal"
+config_keys = ["oauth:tokenCacheV2", "oauth:tokenCache", "oauth:staleSessionLatch", "lastKnownAccountUuid"]
+identity_key = "lastKnownAccountUuid"
+files = ["Network/Cookies"]
+delete_on_restore = ["config.json.journal", "Network/Cookies-journal"]
+must_be_empty_on_capture = ["Network/Cookies-journal"]
+
+[layout.full]
+dirs = ["Local Storage", "IndexedDB", "Session Storage", "WebStorage"]
+
+[layout.verify]
+fields = ["bootSideSessions.accountUuid"]
+clean_quit_field = "lastQuitCleanup"
+
+[layout.never_copy]
+paths = ["ant-did", "ant-device-registry.json", "cowork-*", "claude-code", "*Cache*", "Crashpad"]
+
+[layout.drift_scan]
+globs = ["*.json"]
+known = ["config.json", "claude_desktop_config.json", "Local State", "Preferences"]
+
+# ---------------------------------------------------------------------------
+[[layout]]
+id = "macos"
+platform = "macos"
+installs = ["MacApp"]
+claude_version = ">=0.7.0, <7.0.0"
+
+[layout.minimal]
+config_file = "config.json"
+config_journal = "config.json.journal"
+config_keys = ["oauth:tokenCacheV2", "oauth:tokenCache", "oauth:staleSessionLatch", "lastKnownAccountUuid"]
+identity_key = "lastKnownAccountUuid"
+files = ["Cookies"]
+delete_on_restore = ["config.json.journal", "Cookies-journal"]
+must_be_empty_on_capture = ["Cookies-journal"]
+
+[layout.full]
+dirs = ["Local Storage", "IndexedDB", "Session Storage", "WebStorage"]
+
+[layout.verify]
+fields = ["bootSideSessions.accountUuid"]
+clean_quit_field = "lastQuitCleanup"
+
+[layout.never_copy]
+paths = ["ant-did", "ant-device-registry.json", "cowork-*", "claude-code", "*Cache*", "Crashpad"]
+
+[layout.drift_scan]
+globs = ["*.json"]
+known = ["config.json", "claude_desktop_config.json", "Local State", "Preferences"]

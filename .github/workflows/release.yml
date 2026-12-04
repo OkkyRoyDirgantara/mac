@@ -1,0 +1,57 @@
+name: release
+
+# Dorong tag vX.Y.Z (harus sama dengan `version` di Cargo.toml) untuk membuat draft
+# rilis GitHub berisi installer Windows. Draft diperiksa dulu, lalu dipublikasikan
+# manual. Langkah lengkap: docs/09-rilis.md.
+on:
+  push:
+    tags: ["v*"]
+  # Jalankan manual (tab Actions) untuk mencoba build installer tanpa membuat rilis.
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows-installer:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag harus sama dengan versi di Cargo.toml
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: pwsh
+        run: |
+          $v = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"(.+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} tidak sama dengan versi Cargo.toml ($v)" }
+
+      # Memasang toolchain dari rust-toolchain.toml.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Pasang cargo-packager
+        run: cargo install cargo-packager --version 0.11.8 --locked
+
+      - name: Buat installer
+        shell: pwsh
+        run: ./scripts/package-windows.ps1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-installer
+          path: |
+            dist/*-setup.exe
+            dist/SHA256SUMS.txt
+
+      - name: Draft rilis GitHub
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          generate_release_notes: true
+          files: |
+            dist/*-setup.exe
+            dist/SHA256SUMS.txt

@@ -1,0 +1,35 @@
+[package]
+name = "mca-core"
+description = "Multi Account Claude — domain, vault, switch engine (tanpa UI dan tanpa API OS)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# Membuka FakeHost + generator fixture untuk tes di crate lain.
+test-support = []
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+semver.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+sha2.workspace = true
+hex.workspace = true
+tempfile.workspace = true
+tar.workspace = true
+age.workspace = true
+glob.workspace = true
+zeroize.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+chacha20poly1305 = "0.10"
+
+[dev-dependencies]
+insta.workspace = true
+proptest.workspace = true
+mca-core = { path = ".", features = ["test-support"] }

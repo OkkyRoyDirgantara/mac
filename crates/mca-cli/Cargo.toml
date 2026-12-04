@@ -1,0 +1,27 @@
+[package]
+name = "mca-cli"
+description = "Multi Account Claude — CLI `mca` (headless)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mca"
+path = "src/main.rs"
+
+[dependencies]
+mca-core.workspace = true
+mca-platform.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+rpassword = "7"
+
+[dev-dependencies]
+tempfile.workspace = true

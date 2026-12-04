@@ -42,6 +42,14 @@ pub enum GuardError {
     Manifest(String),
 }
 
+impl GuardError {
+    /// Only the Claude version is untested or unknown. That blocks writing login files (Swap),
+    /// not operations that only read them.
+    pub fn is_version(&self) -> bool {
+        matches!(self, Self::UntestedVersion { .. } | Self::UnknownVersion)
+    }
+}
+
 /// Vault / capture / restore / snapshot errors.
 #[derive(Debug, thiserror::Error)]
 pub enum VaultError {

@@ -315,6 +315,17 @@ impl<'a> Engine<'a> {
         Ok(())
     }
 
+    /// [`Self::guard`] for operations that only read Claude's login files on an untested
+    /// version: a version error comes back as `Ok(Some(_))` so the caller can skip the part
+    /// that writes (Launcher mode does not depend on the login layout at all).
+    fn guard_read_only(&self, t: &Target) -> Result<Option<GuardError>, GuardError> {
+        match self.guard(t) {
+            Ok(()) => Ok(None),
+            Err(e) if e.is_version() => Ok(Some(e)),
+            Err(e) => Err(e),
+        }
+    }
+
     fn is_default_instance(&self, i: &ClaudeInstance, t: &Target) -> bool {
         // Fail-safe: an instance without --user-data-dir is always treated as default.
         match &i.data_dir {
@@ -729,7 +740,9 @@ impl<'a> Engine<'a> {
         // 0. Preflight
         obs.step(Step::Preflight, "");
         let t = self.resolve()?;
-        self.guard(&t)?;
+        // Bringing up the account that is already logged in writes nothing; only a real login
+        // swap needs a tested Claude version (checked below).
+        let untested = self.guard_read_only(&t)?;
         let target = store.require(to)?.clone();
         if target.is_parallel() {
             return Err(EngineError::TargetIsParallel(target.name));
@@ -764,6 +777,9 @@ impl<'a> Engine<'a> {
                 warnings,
                 noop: true,
             });
+        }
+        if let Some(e) = untested {
+            return Err(e.into());
         }
         if !store.has_vault(to) {
             return Err(EngineError::NoCapture(target.name));
@@ -1090,7 +1106,13 @@ impl<'a> Engine<'a> {
     ) -> Result<ProfileId, EngineError> {
         let _lock = SwitchLock::acquire(&self.paths.switch_lock())?;
         let t = self.resolve()?;
-        self.guard(&t)?;
+        // Saving the live account only reads Claude's files. On an untested version the login
+        // is not captured into the vault (that copy is only used by a Swap switch, which the
+        // guard refuses anyway); Launcher mode works without it.
+        let untested = self.guard_read_only(&t)?;
+        if let Some(e) = &untested {
+            tracing::info!("not capturing the login: {e}");
+        }
         let eff = config::read_effective(&t.data_dir, &t.layout.minimal)?;
         let uuid = eff.identity(&t.layout.minimal).ok_or_else(|| {
             EngineError::Other("Claude belum login. Login dulu di Claude Desktop".into())
@@ -1115,7 +1137,8 @@ impl<'a> Engine<'a> {
             p.last_used_at = Some(Utc::now());
             p.key_fingerprint = fp.clone();
         })?;
-        if self.default_instances(&t)?.is_empty()
+        if untested.is_none()
+            && self.default_instances(&t)?.is_empty()
             && vault::check_clean(&t.data_dir, &t.layout).is_ok()
         {
             let meta = vault::capture(

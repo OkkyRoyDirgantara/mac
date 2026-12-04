@@ -2,3 +2,4 @@
 /dist
 *.pending-snap
 *.snap.new
+.DS_Store

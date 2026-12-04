@@ -36,6 +36,7 @@ Spikes are done with test accounts, preferably in a VM or a separate OS user, wi
 - Release build from the DMG: starts as an *Accessory* app (no Dock icon), main window, quick switcher (`--quick` from a second instance), single instance + IPC from the CLI, quits cleanly on a Quit Apple Event. RAM ±90–115 MB, idle CPU ±0.3–1.2% with the window open (one process snapshot costs ±4–6 ms; the watcher polls every 2.5 s). Tray icon and the ⌘⌥C hotkey still need a visual check.
 - Claude Desktop 18.19841.1: bundle id `com.anthropic.claudefordesktop` confirmed. Its `chrome_crashpad_handler` runs without `--type=` with launchd as parent; process matching on macOS therefore only accepts `Contents/MacOS/Claude` (before, it was counted as a second main instance, and since it is not an app that can be asked to quit, opening a profile while the main Claude ran would have failed).
 - `NSRunningApplication.terminate()` works from a binary signed with the hardened runtime and no entitlements, so notarization needs no Apple Events entitlement.
+- The version guard (macOS layout tested `<7.0.0`) blocked onboarding (saving the main account) and opening the already-active main account on Claude 18, although neither writes login files. Now only a real login swap needs a tested version; on an untested version the main login is simply not captured into the vault.
 
 ### Implementation status
 

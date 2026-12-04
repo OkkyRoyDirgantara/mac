@@ -251,3 +251,52 @@ fn sync_marks_duplicate_login_as_broken() {
     ));
     assert!(!fx.engine().sync_launcher_identities(&mut store).unwrap());
 }
+
+/// Claude newer than the manifest's tested range (e.g. Claude 18 on macOS): Launcher mode keeps
+/// working, including onboarding (saving the main account) and bringing up the main account.
+/// Only a real login swap in the main folder is refused, and the main login is not captured.
+#[test]
+fn untested_claude_version_only_blocks_login_swap() {
+    let fx = Fixture::new();
+    fx.host.set(|s| s.install.version = Some("99.0.0".into()));
+    fx.write_login(&uuid(0xA), &token(0xA));
+    let mut store = fx.store();
+    let main = fx.engine().adopt_live(&mut store, "Utama", None).unwrap();
+    assert_eq!(store.require(main).unwrap().account_uuid, Some(uuid(0xA)));
+    assert!(
+        !store.has_vault(main),
+        "no vault capture on an untested version"
+    );
+
+    let b = add_launcher(&fx, 0xB);
+    let mut store = fx.store();
+    fx.engine()
+        .open_profile(&mut store, b, &NullObserver)
+        .unwrap();
+
+    // The main account is the live login: opening it only starts Claude.
+    let out = fx
+        .engine()
+        .switch_to(&mut store, main, &NullObserver)
+        .unwrap();
+    assert!(out.noop);
+
+    // A second main-folder account would need a swap: refused, files untouched.
+    fx.write_login(&uuid(0xC), &token(0xC));
+    let other = fx.engine().adopt_live(&mut store, "Kedua", None).unwrap();
+    fx.host.set(|s| s.default_running = false);
+    let err = fx
+        .engine()
+        .switch_to(&mut store, main, &NullObserver)
+        .unwrap_err();
+    assert!(
+        matches!(
+            err,
+            mca_core::EngineError::Guard(mca_core::GuardError::UntestedVersion { .. })
+        ),
+        "{err:?}"
+    );
+    assert_eq!(fx.live_uuid(), Some(uuid(0xC)));
+    assert_eq!(fx.live_token(), Some(token(0xC)));
+    assert!(!store.has_vault(other));
+}
